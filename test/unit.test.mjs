@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.YIT_HOME = mkdtempSync(join(tmpdir(), "yit-unit-"));
+const { videoId, rank } = await import("../src/youtube.js");
+const store = await import("../src/store.js");
+const { explain } = await import("../src/engine.js");
+const { newer } = await import("../src/tools.js");
+
+test("reads every kind of YouTube link, and only YouTube links", () => {
+  const id = "dQw4w9WgXcQ";
+  for (const u of [`https://www.youtube.com/watch?v=${id}&t=3`, `https://youtu.be/${id}?si=x`, `https://youtube.com/shorts/${id}`,
+    `https://www.youtube.com/live/${id}`, `https://music.youtube.com/watch?v=${id}`, `https://m.youtube.com/watch?list=x&v=${id}`]) assert.equal(videoId(u), id, u);
+  for (const u of ["kaavaalaa", "Californica", `https://evil.com/watch?v=${id}`, "https://youtu.be/--exec", ""]) assert.equal(videoId(u), null, u);
+});
+test("puts the real song above covers and loops unless asked", () => {
+  const s = [{ title: "Song (Karaoke)", seconds: 200 }, { title: "Song 10 Hours", seconds: 36000 }, { title: "Song (Official)", seconds: 200 }];
+  assert.equal(rank("artist song", s)[0].title, "Song (Official)");
+  assert.equal(rank("song karaoke", s)[0].title, "Song (Karaoke)");
+  assert.equal(rank("Anirudh - Hukum", [{ title: "Anirudh's Rocking Performance of Hukum | Audio Launch", seconds: 260 }, { title: "Hukum Lyric Video", seconds: 210 }])[0].title, "Hukum Lyric Video");
+});
+test("tells finished, skipped and failed listens apart", () => {
+  assert.equal(store.outcome({ reason: "ended", listened: 190, duration: 200 }), "finished");
+  assert.equal(store.outcome({ reason: "skipped", listened: 40, duration: 200 }), "skipped");
+  assert.equal(store.outcome({ reason: "skipped", listened: 150, duration: 200 }), "played");
+  assert.equal(store.outcome({ reason: "stopped", listened: 5, duration: 200 }), "ignored");
+});
+test("taste ranks finished songs up, skips down, and hides blocked artists", () => {
+  const now = Date.now(), p = (id, title, reason, listened) => ({ id, title, channel: "c", at: now - 1000, reason, listened, duration: 200 });
+  const t = store.taste({ liked: [{ id: "L", title: "Liked", channel: "c" }], disliked: [], blockedArtists: ["badguy"], asked: ["x", "x"],
+    plays: [p("A", "Good", "ended", 195), p("B", "Meh", "skipped", 5), p("B", "Meh", "skipped", 5), p("C", "BadGuy - Tune", "ended", 195)] }, now);
+  assert.deepEqual(t.most_played.map((s) => s.title), ["Liked", "Good"]);
+  assert.deepEqual(t.often_skipped.map((s) => s.title), ["Meh"]);
+  assert.deepEqual(t.recent_requests, ["x"]);
+});
+test("a damaged history file is kept, not overwritten", () => {
+  writeFileSync(join(store.HOME, "music.json"), "{broken");
+  assert.deepEqual(store.load().plays, []);
+  assert.ok(readdirSync(store.HOME).some((f) => f.includes("broken")));
+});
+test("only blames yt-dlp when it is yt-dlp's fault", () => {
+  assert.equal(explain("ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in").kind, "song");
+  assert.equal(explain("ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot.").kind, "bot");
+  assert.equal(explain("ERROR: Unable to download: <urlopen error [Errno 11001] getaddrinfo failed>").kind, "network");
+  assert.equal(explain("ERROR: [youtube] dQw4w9WgXcQ: Requested format is not available. Use --list-formats").kind, "tool");
+  assert.equal(explain("ERROR: [youtube] dQw4w9WgXcQ: Video unavailable").kind, "song");
+});
+test("a disliked song stays out even as a different upload", () => {
+  const db = { disliked: [{ id: "1", title: "Artist - Song (Official Video)", asked: "Artist - Song" }], blockedArtists: [] };
+  assert.ok(store.isBlocked(db, { id: "2", title: "ARTIST – Song [Lyrics]" }));
+  assert.ok(store.isBlocked(db, { id: "3", title: "Something else", asked: "artist song" }));
+  assert.ok(!store.isBlocked(db, { id: "4", title: "Artist - Other Song", asked: "" }));
+  assert.ok(!store.isBlocked({ ...db, disliked: [{ id: "9", title: "(!!!)" }] }, { id: "8", title: "[???]" }));
+});
+test("compares versions, nightlies included", () => {
+  assert.ok(newer("2026.12.22.232701", "2026.12.12")); assert.ok(newer("2026.12.12", "2026.07.04")); assert.ok(!newer("2026.12.12", "2026.12.12"));
+});

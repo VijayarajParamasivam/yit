@@ -1,0 +1,5 @@
+{
+  "name": "yit",
+  "version": "4.0.0",
+  "mcpServers": { "yit": { "command": "node", "args": ["${extensionPath}/dist/server.mjs"] } }
+}

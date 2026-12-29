@@ -1,0 +1,24 @@
+{
+  "name": "yit-mcp",
+  "version": "4.0.0",
+  "description": "Music your AI controls. Ask Claude, Gemini or any MCP app for a song and it plays.",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "repository": "github:VijayarajParamasivam/yit",
+  "bin": { "yit-mcp": "dist/server.mjs" },
+  "files": ["dist", "gemini-extension.json"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --import ./test/lua-hook.mjs --test test/unit.test.mjs",
+    "test:features": "node test/features.mjs .testhome",
+    "package": "node build.mjs && node package.mjs",
+    "prepublishOnly": "npm test && npm run build"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  }
+}
