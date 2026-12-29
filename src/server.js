@@ -1,0 +1,56 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { call, leave, start } from "./player.js";
+
+const INSTRUCTIONS = `You are the user's DJ. Yit plays music on their computer in the background. There is no window: you are the only control they have.
+- Vague asks ("play something", "I'm bored"): call taste, then play 10-15 songs you choose for them.
+- Moods and activities (focus, gym, rainy night): call taste, then pick 10-15 real songs that fit. Mix artists they love with similar ones they may not know, in the languages they listen to.
+- "More like this" / radio: call status, pick 10-15 similar songs, and play them with when="end".
+- "Play my favorites": call taste and play the favorite urls.
+- Reactions ("love this", "never again", "not this artist"): call rate so Yit learns.
+- Name songs as "Artist - Song". The first song takes about 10 seconds to start.
+- Only say something is playing if state is "playing". If there is a problem or could_not_play, tell the user plainly.
+- Keep replies to a line or two.`;
+
+const server = new McpServer({ name: "yit", title: "Yit Music", version: __VERSION__ }, { instructions: INSTRUCTIONS });
+
+function tool(name, title, description, inputSchema, readOnlyHint) {
+  server.registerTool(name, { title, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: true } },
+    async (args) => {
+      try { return { content: [{ type: "text", text: JSON.stringify(await call(name, args)) }] }; }
+      catch (e) { return { isError: true, content: [{ type: "text", text: e.message }] }; }
+    });
+}
+
+tool("play", "Play music", "Play one or more songs in the background. Starts the first as soon as possible, queues the rest, and reports what is really playing.", {
+  songs: z.array(z.string().max(300)).min(1).max(30).describe('Each as "Artist - Song", or a YouTube link'),
+  when: z.enum(["now", "next", "end"]).default("now").describe("now replaces the queue; next plays after the current song; end adds to the queue"),
+}, false);
+tool("search", "Search songs", "Look up songs without playing them. Only needed when the user wants to choose; play finds songs by itself.",
+  { query: z.string().min(1).max(300) }, true);
+tool("control", "Control playback", "Pause, skip, volume, loop and so on. stop ends the music and clears the queue.", {
+  action: z.enum(["pause", "resume", "next", "previous", "restart", "seek", "volume", "loop_one", "loop_all", "loop_off", "clear_queue", "stop"]),
+  value: z.number().optional().describe("volume: 0-100. seek: seconds from the start."),
+}, false);
+tool("status", "What's playing", "The current song, position, queue, volume, loop setting and any problem.", {}, true);
+tool("rate", "Like or dislike", "Remember what the user thinks. Without song, it applies to the current song. dislike and block_artist also skip it and keep it out of future queues.", {
+  rating: z.enum(["like", "dislike", "clear", "block_artist", "unblock_artist"]),
+  song: z.string().max(300).optional().describe('Another song: "Artist - Song" or a link'),
+  artist: z.string().max(200).optional().describe("Artist name for block_artist / unblock_artist"),
+}, false);
+tool("taste", "Music taste", "What the user likes: favorites, most played, usual songs at this time of day, recent plays, skips, and what to never play. Call before choosing music for them.", {}, true);
+
+let closing = false;
+async function close() {
+  if (closing) return;
+  closing = true;
+  setTimeout(() => process.exit(0), 4000).unref();
+  try { await leave(); } finally { process.exit(0); }
+}
+for (const e of ["end", "close"]) process.stdin.on(e, close);
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, close);
+process.on("unhandledRejection", (e) => console.error("yit:", e));
+
+start().catch((e) => console.error("yit:", e.message)); // don't make the AI app wait for setup
+await server.connect(new StdioServerTransport());

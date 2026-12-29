@@ -1,25 +1,6 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-
-# Virtual Environment
-venv/
-env/
-.env
-
-# Yit Local Data (if run locally)
-.yit/
-results.json
-history.json
-q.txt
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Tests
-tests/
-
+node_modules/
 dist/
+*.mcpb
+.bundle/
+.probe/
+.testhome*/
