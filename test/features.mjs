@@ -17,6 +17,9 @@ r = await c("next"); r = await y.call("rate", { rating: "dislike" }); ok("dislik
 r = await y.call("rate", { rating: "block_artist", artist: "PSY" }); ok("block artist removes from queue", !r.error && !(await y.call("status")).up_next.some((t) => /gangnam/i.test(t)), r);
 await c("loop_one"); r = await y.call("status"); const looped = T(r); await c("seek", r.now_playing.length_seconds - 3);
 r = await poll((s) => s.now_playing?.position_seconds < 30 && s.state === "playing", 15000); ok("loop one", T(r) === looped && r.now_playing.position_seconds < 30 && r.loop === "one", r); await c("loop_off");
+const before = await c("pause"); await wait(1200); r = await y.call("play");
+ok("plain play resumes the same song and queue", before.state === "paused" && r.state === "playing" && T(r) === T(before) && Math.abs(r.now_playing.position_seconds - before.now_playing.position_seconds) <= 3 && JSON.stringify(r.up_next) === JSON.stringify(before.up_next), { before, r });
+r = await y.call("play"); ok("plain play while playing changes nothing", r.state === "playing" && T(r) === T(before), r);
 r = await c("clear_queue"); ok("clear queue", r.up_next.length === 0 && r.state === "playing", r);
 r = await c("next"); ok("honest at end of queue", /last song/.test(r.note) && r.state === "playing", r);
 r = await y.call("play", { songs: ["https://www.youtube.com/watch?v=aaaaaaaaaaa"] }); ok("dead link reports failure", r.state === "failed" && r.could_not_play?.length === 1, r);
@@ -25,4 +28,5 @@ r = await y.call("search", { query: "naatu naatu" }); ok("search", r.results?.le
 r = await y.call("taste"); ok("taste", /despacito/i.test(r.favorites[0]?.title) && r.never_play.artists[0] === "PSY" && r.recent.length > 0, r);
 r = await c("stop"); ok("stop", r.state === "stopped" && !r.now_playing, r);
 r = await c("next"); ok("clear error when nothing plays", /nothing is playing/i.test(r.error), r);
+r = await y.call("play"); ok("plain play with nothing queued says so", /nothing is paused/i.test(r.error), r);
 await y.close(); console.log(bad ? `${bad} FAILED` : "all features pass", y.log().trim());

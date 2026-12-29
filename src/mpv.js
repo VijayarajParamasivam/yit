@@ -76,6 +76,7 @@ export class Mpv extends EventEmitter {
         ...(process.env.YIT_SILENT ? ["--ao=null"] : [])], { detached: true, stdio: "ignore", windowsHide: true });
       let failed = null;
       child.on("error", (e) => { failed = e; });
+      child.on("exit", (code) => { failed ||= new Error(`it closed right away (code 0x${(code >>> 0).toString(16)})`); });
       child.unref();
       for (let i = 0; i < 100; i++) {
         if (failed) throw new Error(`The audio player could not start: ${failed.message}`);
@@ -83,6 +84,16 @@ export class Mpv extends EventEmitter {
       }
       throw new Error("The audio player did not start.");
     })().finally(() => { this.starting = null; }));
+  }
+
+  /** Let go of the player without stopping the music. */
+  release() {
+    const s = this.socket;
+    if (!s) return;
+    this.socket = null; clearInterval(this.beat);
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.no(new Error("the audio player was handed over")); }
+    this.pending.clear();
+    s.destroy();
   }
 
   async quit() {

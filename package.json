@@ -1,13 +1,20 @@
 {
   "name": "yit-mcp",
-  "version": "4.0.0",
+  "version": "4.1.3",
   "description": "Music your AI controls. Ask Claude, Gemini or any MCP app for a song and it plays.",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "repository": "github:VijayarajParamasivam/yit",
-  "bin": { "yit-mcp": "dist/server.mjs" },
-  "files": ["dist", "gemini-extension.json"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "yit-mcp": "dist/server.mjs"
+  },
+  "files": [
+    "dist",
+    "gemini-extension.json"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "node build.mjs",
     "test": "node --import ./test/lua-hook.mjs --test test/unit.test.mjs",

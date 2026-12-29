@@ -10,15 +10,18 @@ import * as store from "./store.js";
 import * as tools from "./tools.js";
 import { songUrl } from "./youtube.js";
 
+const VERSION = __VERSION__;
 const PIPE = store.pipe("api"), SESSION = join(store.HOME, "session.json");
 const REPLY_WITHIN = 45000; // AI apps give up on slow tools at about a minute
 const AHEAD = 2;            // songs prepared in advance
+const REPLAY_AFTER = 3;     // seconds in, the previous button replays the song instead of going back (as YouTube Music does)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const mpv = new Mpv();
 let db = null, server = null, followerSeen = 0;
 let queue = [], pos = -1, loop = "off", state = "stopped", gen = 0, problem = null, failures = [];
 let entry = null, opened = null, loaded = null, time = 0, duration = 0, listened = 0, startedAt = 0, revived = false;
+let looped = null;   // uid of the song loop_one was asked for
 let starting = null; // resolves when the song being loaded makes sound or fails
 const watchers = new Set();
 
@@ -82,10 +85,47 @@ async function prepareNext() {
   } finally { preparing = false; }
 }
 
+// ---------- keyboard and earbud buttons ----------
+// Windows offers next/previous only if mpv has other files, and mpv jumps to the one on that side by itself.
+// So mpv gets a silent stand-in on each side that has something to do, and reaching one means the button was pressed.
+// Previous always has: it replays the song or goes back. With no stand-in for next, that press does nothing. Play/pause needs nothing: mpv handles it and reports it.
+const SILENCE = "av://lavfi:anullsrc";
+let sides = {}; // which stand-ins mpv has: { next: { id }, previous: { id } }
+
+function syncButtons() {
+  if (!mpv.socket || entry === null || !active()) return;
+  const want = { previous: queue[pos], next: queue[pos + 1] || (loop === "all" && queue[0]) };
+  for (const side of ["previous", "next"]) {
+    if (!want[side] === !sides[side]) continue;
+    if (want[side]) {
+      const mine = sides[side] = { id: null };
+      mpv.send({ name: "loadfile", url: SILENCE, flags: side === "next" ? "append" : "insert-at", index: side === "next" ? -1 : 0, options: { "force-media-title": "Yit" } },
+        (d) => { mine.id = d.playlist_entry_id; }).catch(() => {});
+    } else {
+      mpv.send(["playlist-remove", side === "previous" ? 0 : sides.previous ? 2 : 1]).catch(() => {});
+      delete sides[side];
+    }
+  }
+}
+function dropButtons() {
+  sides = {};
+  if (mpv.socket) mpv.send(["playlist-clear"]).catch(() => {}); // keeps the current file
+}
+function pressed(side) {
+  failures = [];
+  if (side === "next") return playAt(queue[pos + 1] ? pos + 1 : 0);
+  if (time < REPLAY_AFTER && queue[pos - 1]) return playAt(pos - 1);
+  playAt(pos, { reason: null }); // a replay is not a skip
+}
+
 // ---------- playing ----------
 mpv.on("event", (e) => {
   // Only believe times that belong to the song we asked for, never the one it replaced.
-  if (e.event === "start-file") { opened = e.playlist_entry_id; loaded = null; }
+  if (e.event === "start-file") {
+    opened = e.playlist_entry_id; loaded = null;
+    const side = Object.keys(sides).find((k) => sides[k].id === opened);
+    if (side) pressed(side);
+  }
   else if (e.event === "file-loaded") loaded = opened;
   else if (e.event === "property-change") {
     if (e.name === "duration" && e.data) duration = e.data;
@@ -97,6 +137,8 @@ mpv.on("event", (e) => {
       if (starting && e.data > starting.from + 0.15) starting.done(true);
     }
   } else if (e.event === "end-file" && e.playlist_entry_id === entry) {
+    if (e.reason === "stop" && sides.previous) return; // a button was pressed; the stand-in comes next
+    sides = {}; // the song ended by itself; the stand-in that follows is not a button
     if (/audio output/i.test(e.file_error || "")) {
       problem = "No sound output: this computer has no speakers or headphones connected. Connect some, then resume.";
       if (starting) return starting.done("silent");
@@ -109,6 +151,7 @@ mpv.on("event", (e) => {
   }
 });
 mpv.on("gone", () => {
+  sides = {};
   starting?.done(false);
   if (active()) { logPlay("stopped"); problem = "The audio player closed unexpectedly. Play something to restart it."; set("stopped"); }
 });
@@ -116,14 +159,14 @@ mpv.on("gone", () => {
 /** Hand one audio link to mpv. True once sound is really advancing. */
 async function begin(song, a, from) {
   await mpv.start(db.volume);
-  entry = null; loaded = null; time = from; duration = a.seconds; song.live = a.live;
+  entry = null; loaded = null; sides = {}; time = from; duration = a.seconds; song.live = a.live;
   let timer;
   const heard = new Promise((done) => { starting = { from, done }; timer = setTimeout(() => done(false), 20000); });
   const mine = starting;
   try {
     await mpv.send({ name: "loadfile", url: a.url, flags: "replace", index: -1,
       options: { "force-media-title": song.title, start: String(from), pause: "no", ...(a.agent && { "user-agent": a.agent }) } },
-    (d) => { entry = d.playlist_entry_id; });
+    (d) => { entry = d.playlist_entry_id; syncButtons(); });
     return await heard;
   } finally { clearTimeout(timer); if (starting === mine) starting = null; }
 }
@@ -161,8 +204,11 @@ async function playAt(i, { reason = "skipped", from = 0 } = {}) {
   const mine = ++gen;
   starting?.done(false);
   if (reason) logPlay(reason);
+  dropButtons();
+  entry = null; loaded = null; // the old song no longer counts, even if it still sounds while this one loads
   pos = i; problem = null; revived = from > 0; time = from; duration = 0;
   const song = queue[i];
+  if (loop === "one" && song.uid !== looped) loop = "off";
   set("loading");
   try { await tools.ensure(); } catch (e) { if (mine === gen) { problem = e.message; set("failed"); } return; }
   for (;;) {
@@ -188,7 +234,7 @@ function finished() {
   if (loop === "one") return playAt(pos, { reason: null });
   if (queue[pos + 1]) return playAt(pos + 1, { reason: null });
   if (loop === "all" && queue.length) return playAt(0, { reason: null });
-  set("ended");
+  set("ended"); dropButtons();
 }
 
 /** The stream dropped mid-song: fetch a fresh link once and carry on from the same place. */
@@ -219,10 +265,13 @@ function lookUp(songs) {
 }
 
 let request = 0;
-async function play({ songs, when = "now" }) {
-  const began = Date.now(), mine = ++request;
+async function play({ songs = [], when = "now" }) {
   songs = songs.map((s) => s.trim()).filter(Boolean);
-  if (!songs.length) throw new Error("Give at least one song.");
+  if (!songs.length) { // just "play": carry on with the same queue
+    if (!queue[pos]) throw new Error("Nothing is paused or queued. Choose songs and call play with them.");
+    return control({ action: "resume" });
+  }
+  const began = Date.now(), mine = ++request;
   if (tools.intact("mpv") || process.platform !== "win32") mpv.start(db.volume).catch(() => {}); // warm it up while searching
   const look = lookUp(songs), several = songs.length > 1, left = [];
   const keep = (s) => { if (several && store.isBlocked(db, s)) { left.push(s.title); return false; } return true; };
@@ -276,7 +325,7 @@ async function control({ action, value }) {
     return status();
   }
   if (!queue[pos]) throw new Error("Nothing is playing.");
-  if (action.startsWith("loop_")) { loop = action.slice(5); saveSession(); return status(); }
+  if (action.startsWith("loop_")) { loop = action.slice(5); looped = queue[pos].uid; saveSession(); return status(); }
   if (action === "clear_queue") { queue.length = pos + 1; saveSession(); return status(); }
   if (action === "next") {
     if (queue[pos + 1]) return jump(pos + 1);
@@ -336,6 +385,8 @@ const actions = {
 
 // ---------- sharing one player between AI apps ----------
 function saveSession() {
+  if (handedOver) return; // the session belongs to another Yit now
+  syncButtons();
   try {
     if (!queue.length || state === "stopped") return rmSync(SESSION, { force: true });
     writeFileSync(`${SESSION}.tmp`, JSON.stringify({ queue, pos, loop, state, entry, startedAt, listened }));
@@ -349,23 +400,47 @@ async function adopt() {
   try { s = JSON.parse(readFileSync(SESSION, "utf8")); } catch { return; }
   try { await mpv.connect(); } catch { return rmSync(SESSION, { force: true }); }
   ({ queue, pos, loop, entry, startedAt, listened } = s);
-  opened = loaded = entry;
-  const idle = await mpv.send(["get_property", "idle-active"]).catch(() => true);
-  if (idle) { if (s.state === "ended" || s.state === "failed") state = s.state; else playAt(pos, { reason: null }); return; }
+  opened = loaded = entry; looped = queue[pos]?.uid;
+  const idle = await mpv.send(["get_property", "idle-active"]).catch(() => true)
+    || await mpv.send(["get_property", "path"]).catch(() => null) === SILENCE;
+  if (idle || entry === null) { if (s.state === "ended" || s.state === "failed") state = s.state; else playAt(pos, { reason: null }); return; }
   state = await mpv.send(["get_property", "pause"]).catch(() => false) ? "paused" : "playing";
+  dropButtons(); syncButtons();
   prepareNext();
+}
+
+// An app that stays open keeps running the Yit it started with. Without this, that old copy would hold
+// the player after an update, and nothing new would work until every AI app was closed.
+let handedOver = false, handedAt = 0, busy = 0, outdated = false;
+async function run(name, args) {
+  if (!Object.hasOwn(actions, name)) throw new Error("Unknown action.");
+  busy++;
+  try { return await actions[name](args); } finally { busy--; }
+}
+
+/** Give the player to a newer Yit while the music keeps going. */
+function handOver(version) {
+  if (!server || !tools.newer(version, VERSION) || busy || state === "loading") return false; // it asks again shortly
+  saveSession();
+  handedOver = true; handedAt = Date.now();
+  const s = server;
+  server = null; gen++;
+  mpv.release();
+  queue = []; pos = -1; loop = "off"; state = "stopped"; entry = null; sides = {}; problem = null; failures = []; startedAt = 0; listened = 0;
+  setTimeout(() => { s.close(); s.closeAllConnections?.(); }, 50); // after the answer is out
+  return true;
 }
 
 async function onRequest(req, res) {
   const json = (o) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   followerSeen = Date.now();
-  if (req.url === "/ping") return json({});
+  if (req.url === "/ping") return json({ version: VERSION });
   try {
     let text = "";
     for await (const c of req) text += c;
-    const { name, args } = JSON.parse(text);
-    if (!Object.hasOwn(actions, name)) throw new Error("Unknown action.");
-    json({ ok: await actions[name](args) });
+    const { name, args, version } = JSON.parse(text);
+    if (req.url === "/yield") return json({ ok: handOver(String(version)) });
+    json({ ok: await run(name, args) });
   } catch (e) { json({ error: e.message }); }
 }
 
@@ -390,11 +465,13 @@ function ask(url, payload, ms) {
 let owning = null;
 function own() {
   if (server) return Promise.resolve(true);
+  if (Date.now() - handedAt < 5000) return Promise.resolve(false); // the newer Yit is taking over
   return (owning ||= (async () => {
     mkdirSync(store.HOME, { recursive: true });
     let s = await listen();
     if (!s && process.platform !== "win32" && !await ask("/ping", {}, 2000).catch(() => null)) { rmSync(PIPE, { force: true }); s = await listen(); }
     if (!s) return false;
+    handedOver = false;
     db = store.load();
     await adopt();
     server = s;
@@ -403,17 +480,31 @@ function own() {
   })().finally(() => { owning = null; }));
 }
 
+let checking = false;
+async function check() {
+  if (server || checking) return;
+  checking = true;
+  try {
+    const owner = await ask("/ping", {}, 3000).catch(() => null);
+    if (!owner) return void await own();
+    outdated = tools.newer(VERSION, owner.version || "0");
+    if (!outdated || !owner.version) return; // up to 4.1.1, Yit can't hand over
+    if ((await ask("/yield", { version: VERSION }, 3000).catch(() => null))?.ok) for (let i = 0; i < 40 && !await own(); i++) await sleep(100);
+  } finally { checking = false; }
+}
+
 export async function start() {
-  await own();
-  setInterval(async () => { if (!server && !await ask("/ping", {}, 3000).catch(() => null)) own(); }, 2000).unref();
+  if (!await own()) await check();
+  setInterval(() => check().catch((e) => console.error("yit:", e.message)), 2000).unref();
 }
 
 export async function call(name, args = {}) {
   for (let i = 0; ; i++) {
-    if (await own()) return actions[name](args);
+    if (await own()) return run(name, args);
     try {
       const r = await ask("/call", { name, args }, 70000);
       if (r.error) throw Object.assign(new Error(r.error), { final: true });
+      if (outdated && name === "status") r.ok.update_waiting = `An older Yit is still running the player, so what's new in ${VERSION} won't work yet. The user needs to quit every AI app that uses Yit completely, then open it again.`;
       return r.ok;
     } catch (e) {
       if (e.final || i >= 3) throw e;
