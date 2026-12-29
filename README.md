@@ -8,7 +8,7 @@ Ask your AI for a song and it plays. No window, no terminal, nothing else to ope
 
 **Claude Desktop (Windows):** download `yit.mcpb` from the [latest release](https://github.com/VijayarajParamasivam/yit/releases/latest), double-click it and press Install.
 
-**Claude Code** (needs [Node.js](https://nodejs.org) 18 or newer):
+**Claude Code** (needs [Node.js](https://nodejs.org) 18 or newer), from [npm](https://www.npmjs.com/package/yit-mcp):
 
     claude mcp add yit -s user -- npx -y yit-mcp
 
@@ -34,10 +34,10 @@ The first start downloads about 100 MB of audio tools (yt-dlp, mpv, Deno) from t
     npm run test:features    # plays real songs silently
     npm run package          # builds yit.mcpb
 
-To release: set the same version in `package.json`, `manifest.json` and `gemini-extension.json`, then publish a GitHub release tagged `v<version>`. The workflow tests it and attaches `yit.mcpb`.
+To release: set the same version in `package.json`, `manifest.json` and `gemini-extension.json`, then publish a GitHub release tagged `v<version>`. The workflow tests it and attaches `yit.mcpb`. Then run `npm publish` to update npm.
 
 ## The old Python version
 
-Yit 3 and earlier (`yit-player` on PyPI) is kept on the [`python-legacy`](https://github.com/VijayarajParamasivam/yit/tree/python-legacy) branch and is no longer maintained.
+Yit 3 and earlier (`yit-player` on PyPI) is no longer maintained. Its last code is [in the history](https://github.com/VijayarajParamasivam/yit/tree/5d48593).
 
 GPL-3.0-or-later
