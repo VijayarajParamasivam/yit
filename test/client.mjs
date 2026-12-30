@@ -4,7 +4,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { fileURLToPath } from "node:url";
 const SERVER = process.env.YIT_SERVER || fileURLToPath(new URL("../dist/server.mjs", import.meta.url));
 export async function connect(home, env = {}) {
-  const t = new StdioClientTransport({ command: process.execPath, args: [SERVER], env: { ...process.env, YIT_HOME: home, YIT_SILENT: "1", ...env }, stderr: "pipe" });
+  const t = new StdioClientTransport({ command: process.execPath, args: [env.YIT_SERVER || SERVER], env: { ...process.env, YIT_HOME: home, YIT_SILENT: "1", ...env }, stderr: "pipe" });
   let log = ""; t.stderr.on("data", (d) => { log += d; });
   const c = new Client({ name: "test", version: "1" });
   await c.connect(t);

@@ -13,8 +13,9 @@ const gh = (repo, tag, file) => `https://github.com/${repo}/releases/download/${
 
 // Known-good versions with fixed checksums. mpv and Deno stay on these; yt-dlp moves ahead by itself.
 const PINNED = {
-  mpv: { version: "0.42.0", exe: "mpv.exe", size: 28696222, url: gh("mpv-player/mpv", "v0.42.0", "mpv-v0.42.0-x86_64-pc-windows-msvc.zip"),
-    sha256: "8dd69cbab079086765fa5d873c09513b2834b85d146c1301718a757e8c0595ef" },
+  // The smaller msvc build of mpv needs the Visual C++ runtime, which a fresh Windows doesn't have.
+  mpv: { version: "0.42.0-mingw", exe: "mpv.exe", size: 65699428, url: gh("mpv-player/mpv", "v0.42.0", "mpv-v0.42.0-x86_64-w64-mingw32-full.zip"),
+    sha256: "c7d4ff6a67dd33659f71d81efa56335fea2213c7522fd67235f3abf0d9ea1dbd" },
   deno: { version: "2.9.10", exe: "deno.exe", size: 44231544, url: gh("denoland/deno", "v2.9.10", "deno-x86_64-pc-windows-msvc.zip"),
     sha256: "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d" },
   "yt-dlp": { version: "2026.12.12", exe: "yt-dlp.exe", size: 23971608, url: gh("yt-dlp/yt-dlp", "2026.12.12", "yt-dlp_win.zip"),
@@ -58,6 +59,15 @@ async function rename(from, to) {
   }
 }
 
+/** Remove our earlier copies of a tool. One that is running can't be renamed, so it stays whole. */
+function dropOld(name, s) {
+  for (const d of readdirSync(DIR)) {
+    if (!d.startsWith(`${name}-`) || join(DIR, d) === folder(name, s)) continue;
+    const gone = join(DIR, `${randomUUID().slice(0, 8)}.old`);
+    try { renameSync(join(DIR, d), gone); rmSync(gone, { recursive: true, force: true }); } catch { /* in use */ }
+  }
+}
+
 async function install(name, s) {
   mkdirSync(DIR, { recursive: true });
   const id = randomUUID().slice(0, 8), zip = join(DIR, `${id}.zip`), tmp = join(DIR, `${id}.new`);
@@ -77,6 +87,7 @@ async function install(name, s) {
     writeFileSync(join(tmp, "yit-files.json"), JSON.stringify(files(tmp).map((f) => [relative(tmp, f), statSync(f).size])));
     rmSync(folder(name, s), { recursive: true, force: true });
     await rename(tmp, folder(name, s));
+    if (name !== "yt-dlp") dropOld(name, s); // yt-dlp has its own, after the switch is saved
   } finally {
     rmSync(zip, { force: true }); rmSync(tmp, { recursive: true, force: true });
   }

@@ -16,11 +16,14 @@ Ask your AI for a song and it plays. No window, no terminal, nothing else to ope
 
 Then just ask for a song.
 
-The first start downloads about 100 MB of audio tools (yt-dlp, mpv, Deno) from their official GitHub releases into `.yit` in your user folder. Each download is checked before use.
+The first start downloads about 135 MB of audio tools (yt-dlp, mpv, Deno) from their official GitHub releases into `.yit` in your user folder. Each download is checked before use.
 
 ## Good to know
 
 - The first song takes about 5 to 15 seconds to start. The next ones are prepared early and start almost at once.
+- The play/pause, next and previous buttons on your keyboard or earbuds work too (tested on Windows). Like YouTube Music, previous replays the song once it is 3 seconds in, and goes back before that.
+- Paused? Just say "play" and it carries on where it stopped, with the same queue.
+- Say "loop this song" to repeat it. The loop ends when you play or skip to another song.
 - Music stops when you quit the AI app.
 - Likes and history stay on your computer, in `.yit/music.json`.
 - If YouTube changes and songs stop playing, Yit updates yt-dlp and tries again by itself.

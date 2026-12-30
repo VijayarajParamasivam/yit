@@ -9,6 +9,8 @@ const INSTRUCTIONS = `You are the user's DJ. Yit plays music on their computer i
 - "More like this" / radio: call status, pick 10-15 similar songs, and play them with when="end".
 - "Play my favorites": call taste and play the favorite urls.
 - Reactions ("love this", "never again", "not this artist"): call rate so Yit learns.
+- A bare "play", "resume" or "continue": call play without songs. It carries on where the music was, with the same queue. Never rebuild the queue to resume.
+- Pause, skip, volume, loop, restart, stop: call control.
 - Name songs as "Artist - Song". The first song takes about 10 seconds to start.
 - Only say something is playing if state is "playing". If there is a problem or could_not_play, tell the user plainly.
 - Keep replies to a line or two.`;
@@ -23,13 +25,13 @@ function tool(name, title, description, inputSchema, readOnlyHint) {
     });
 }
 
-tool("play", "Play music", "Play one or more songs in the background. Starts the first as soon as possible, queues the rest, and reports what is really playing.", {
-  songs: z.array(z.string().max(300)).min(1).max(30).describe('Each as "Artist - Song", or a YouTube link'),
+tool("play", "Play music", "Play one or more songs in the background, or call it without songs to resume paused music with the same queue. Starts the first as soon as possible, queues the rest, and reports what is really playing.", {
+  songs: z.array(z.string().max(300)).max(30).optional().describe('Each as "Artist - Song", or a YouTube link. Leave out to resume.'),
   when: z.enum(["now", "next", "end"]).default("now").describe("now replaces the queue; next plays after the current song; end adds to the queue"),
 }, false);
 tool("search", "Search songs", "Look up songs without playing them. Only needed when the user wants to choose; play finds songs by itself.",
   { query: z.string().min(1).max(300) }, true);
-tool("control", "Control playback", "Pause, skip, volume, loop and so on. stop ends the music and clears the queue.", {
+tool("control", "Control playback", "Pause, skip, volume, loop and so on. loop_one repeats the current song until another one is played. restart replays the current song; previous always goes to the song before. stop ends the music and clears the queue.", {
   action: z.enum(["pause", "resume", "next", "previous", "restart", "seek", "volume", "loop_one", "loop_all", "loop_off", "clear_queue", "stop"]),
   value: z.number().optional().describe("volume: 0-100. seek: seconds from the start."),
 }, false);
