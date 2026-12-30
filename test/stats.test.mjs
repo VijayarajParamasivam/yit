@@ -17,7 +17,7 @@ test.after(() => web.close());
 
 test("sends nothing before the user is told, or straight after", async () => {
   stats.add(600); await soon(); await stats.send(Date.now() + 99 * min); assert.equal(got.length, 0);
-  assert.match(stats.notice(), /turn off Yit stats/); assert.equal(stats.notice(), null);
+  assert.match(stats.notice(), /anonymously.*switch that off/); assert.equal(stats.notice(), null);
   await stats.send(Date.now() + 5 * min); assert.equal(got.length, 0);
 });
 test("sends only minutes, version, way of installing and two marks", async () => {

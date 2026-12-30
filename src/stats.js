@@ -10,7 +10,7 @@ const WAIT = Number(process.env.YIT_STATS_WAIT ?? 600) * 1000; // after telling 
 const EVERY = Number(process.env.YIT_STATS_EVERY ?? 3600) * 1000;
 const RETRY = 300 * 1000; // after a message didn't arrive; doubles each time, up to EVERY
 const MOST = 240; // minutes in one message
-export const NOTICE = 'Yit counts how many people use it and for how many minutes, anonymously. It never sends songs, searches or who you are. To turn this off, say "turn off Yit stats". Details: https://github.com/VijayarajParamasivam/yit/blob/master/PRIVACY.md';
+export const NOTICE = "Yit is free and open source. To see how much it's used, it counts total minutes listened, anonymously: never your songs, searches or who you are. You can switch that off any time, just ask.";
 
 const read = () => { try { return JSON.parse(readFileSync(FILE, "utf8")); } catch { return {}; } };
 function write(s) {
