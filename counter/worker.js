@@ -17,12 +17,20 @@ async function listen(req, env) {
   return json({ ok: true });
 }
 
-async function get(url) {
-  const r = await fetch(url, { headers: { "User-Agent": "yit-counter" }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
-  return r.json();
+// Cloudflare's addresses are shared, so GitHub sometimes refuses one because of other people's requests.
+export async function get(url, waits = [2000, 8000], ask = fetch) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await ask(url, { headers: { "User-Agent": "yit-counter" }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      if (i >= waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
 }
-export async function npmDownloads(today = day(), fetchJson = get) {
+export async function npmDownloads(today = day(), fetchJson = (url) => get(url)) {
   let total = 0;
   for (let from = Date.parse(SINCE); from <= Date.parse(today); from += 365 * 86400000) { // npm cuts longer ranges short without saying so
     const to = Math.min(from + 364 * 86400000, Date.parse(today));
@@ -30,34 +38,41 @@ export async function npmDownloads(today = day(), fetchJson = get) {
   }
   return total;
 }
-export async function fileDownloads(fetchJson = get) {
+export async function fileDownloads(fetchJson = (url) => get(url)) {
   const releases = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
   return releases.flatMap((r) => r.assets).filter((a) => a.name.endsWith(".mcpb")).reduce((n, a) => n + a.download_count, 0);
 }
 async function saveDownloads(env) {
-  // If one site doesn't answer, keep its last number instead of writing a zero.
-  const [npm, file] = (await Promise.allSettled([npmDownloads(), fileDownloads()])).map((r) => {
-    if (r.status === "rejected") console.log("downloads:", r.reason.message);
-    return r.status === "fulfilled" && Number.isInteger(r.value) ? r.value : null;
-  });
-  await env.DB.prepare(`INSERT INTO downloads (day, npm, mcpb) VALUES (?1, ?2, ?3)
-    ON CONFLICT DO UPDATE SET npm = COALESCE(?2, npm), mcpb = COALESCE(?3, mcpb)`).bind(day(), npm, file).run();
+  // If one site doesn't answer, keep its last number instead of writing a zero, and say why on the stats page.
+  const found = await Promise.allSettled([npmDownloads(), fileDownloads()]);
+  const [npm, file] = found.map((r) => r.status === "fulfilled" && Number.isInteger(r.value) ? r.value : null);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO downloads (day, npm, mcpb) VALUES (?1, ?2, ?3)
+      ON CONFLICT DO UPDATE SET npm = COALESCE(?2, npm), mcpb = COALESCE(?3, mcpb)`).bind(day(), npm, file),
+    ...["npm", "github"].map((site, i) => {
+      const ok = [npm, file][i] !== null, problem = ok ? null : String(found[i].reason?.message || "no number in the answer").slice(0, 200);
+      return env.DB.prepare(`INSERT INTO checks (site, worked, problem) VALUES (?1, ?2, ?3)
+        ON CONFLICT DO UPDATE SET worked = COALESCE(?2, worked), problem = ?3`).bind(site, ok ? new Date().toISOString().slice(0, 16) + "Z" : null, problem);
+    }),
+  ]);
 }
 
 async function totals(env) {
   const month = day().slice(0, 7), first = (q, ...a) => env.DB.prepare(q).bind(...a).first();
-  const [all, now, by, npm, file] = await Promise.all([
+  const [all, now, by, npm, file, checks] = await Promise.all([
     first("SELECT COALESCE(SUM(minutes), 0) minutes, COALESCE(SUM(installs), 0) installs FROM usage"),
     first("SELECT COALESCE(SUM(minutes), 0) minutes, COALESCE(SUM(people), 0) people FROM usage WHERE day >= ?1", `${month}-01`),
     env.DB.prepare("SELECT source, SUM(installs) installs FROM usage GROUP BY source").all(),
     first("SELECT npm n FROM downloads WHERE npm IS NOT NULL ORDER BY day DESC LIMIT 1"),
     first("SELECT mcpb n FROM downloads WHERE mcpb IS NOT NULL ORDER BY day DESC LIMIT 1"),
+    env.DB.prepare("SELECT site, worked, problem FROM checks ORDER BY site").all(),
   ]);
   const hours = (m) => Math.round(m / 6) / 10;
   return {
     hours_listened: hours(all.minutes), hours_this_month: hours(now.minutes), people_this_month: now.people,
     installs_counted: all.installs, installs_by_source: Object.fromEntries(by.results.map((r) => [r.source, r.installs])),
     downloads: { npm: npm?.n ?? null, yit_mcpb: file?.n ?? null, total: npm || file ? (npm?.n || 0) + (file?.n || 0) : null },
+    download_checks: Object.fromEntries(checks.results.map((c) => [c.site, { last_worked: c.worked, ...(c.problem && { problem: c.problem }) }])),
   };
 }
 
