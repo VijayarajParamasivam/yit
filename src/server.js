@@ -13,6 +13,7 @@ const INSTRUCTIONS = `You are the user's DJ. Yit plays music on their computer i
 - Pause, skip, volume, loop, restart, stop: call control.
 - Name songs as "Artist - Song". The first song takes about 10 seconds to start.
 - Only say something is playing if state is "playing". If there is a problem or could_not_play, tell the user plainly.
+- If a result has tell_user, pass on all of it once, in the user's language.
 - Keep replies to a line or two.`;
 
 const server = new McpServer({ name: "yit", title: "Yit Music", version: __VERSION__ }, { instructions: INSTRUCTIONS });
@@ -31,8 +32,8 @@ tool("play", "Play music", "Play one or more songs in the background, or call it
 }, false);
 tool("search", "Search songs", "Look up songs without playing them. Only needed when the user wants to choose; play finds songs by itself.",
   { query: z.string().min(1).max(300) }, true);
-tool("control", "Control playback", "Pause, skip, volume, loop and so on. loop_one repeats the current song until another one is played. restart replays the current song; previous always goes to the song before. stop ends the music and clears the queue.", {
-  action: z.enum(["pause", "resume", "next", "previous", "restart", "seek", "volume", "loop_one", "loop_all", "loop_off", "clear_queue", "stop"]),
+tool("control", "Control playback", "Pause, skip, volume, loop and so on. loop_one repeats the current song until another one is played. restart replays the current song; previous always goes to the song before. stop ends the music and clears the queue. stats_off and stats_on: whether Yit counts minutes listened, anonymously.", {
+  action: z.enum(["pause", "resume", "next", "previous", "restart", "seek", "volume", "loop_one", "loop_all", "loop_off", "clear_queue", "stop", "stats_off", "stats_on"]),
   value: z.number().optional().describe("volume: 0-100. seek: seconds from the start."),
 }, false);
 tool("status", "What's playing", "The current song, position, queue, volume, loop setting and any problem.", {}, true);

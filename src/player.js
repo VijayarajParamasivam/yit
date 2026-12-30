@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { PlayError, audio, find, search } from "./engine.js";
 import { Mpv } from "./mpv.js";
+import * as stats from "./stats.js";
 import * as store from "./store.js";
 import * as tools from "./tools.js";
 import { songUrl } from "./youtube.js";
@@ -57,6 +58,7 @@ function logPlay(reason) {
   if (s && startedAt) {
     db.plays.push({ id: s.id, title: s.title, channel: s.channel, asked: s.asked, at: startedAt, listened: Math.round(listened), duration: Math.round(duration), reason });
     store.save(db);
+    stats.add(listened);
   }
   startedAt = 0; listened = 0;
 }
@@ -312,6 +314,7 @@ async function play({ songs = [], when = "now" }) {
 async function jump(i) { failures = []; playAt(i); const g = gen; await settled(g, REPLY_WITHIN); return status(); }
 
 async function control({ action, value }) {
+  if (action.startsWith("stats_")) return stats.turn(action === "stats_on");
   if (action === "volume") {
     if (typeof value !== "number") throw new Error("volume needs a value from 0 to 100.");
     db.volume = Math.max(0, Math.min(100, Math.round(value))); store.save(db);
@@ -378,7 +381,7 @@ const skipCurrent = () => (queue[pos + 1] ? jump(pos + 1) : control({ action: "s
 
 const actions = {
   play, control, rate,
-  status: async () => status(),
+  status: async () => ({ ...status(), ...stats.setting() }),
   taste: async () => store.taste(db),
   search: async ({ query }) => ({ results: (await search(query, 6)).map((s) => ({ ...brief(s), length_seconds: s.seconds })) }),
 };
@@ -415,7 +418,11 @@ let handedOver = false, handedAt = 0, busy = 0, outdated = false;
 async function run(name, args) {
   if (!Object.hasOwn(actions, name)) throw new Error("Unknown action.");
   busy++;
-  try { return await actions[name](args); } finally { busy--; }
+  try {
+    const r = await actions[name](args);
+    const notice = name === "play" && r.state === "playing" && stats.notice();
+    return notice ? { ...r, tell_user: notice } : r;
+  } finally { busy--; }
 }
 
 /** Give the player to a newer Yit while the music keeps going. */
@@ -475,6 +482,7 @@ function own() {
     db = store.load();
     await adopt();
     server = s;
+    stats.send();
     tools.ensure().then(tools.dailyUpdate).catch((e) => console.error("yit:", e.message));
     return true;
   })().finally(() => { owning = null; }));
@@ -516,6 +524,7 @@ export async function call(name, args = {}) {
 /** This AI app is closing. Music stops, unless another open AI app is still using it. */
 export async function leave() {
   if (!server) return;
+  stats.hold();
   if (Date.now() - followerSeen < 6000) return saveSession();
   if (active()) logPlay("stopped");
   await mpv.quit();

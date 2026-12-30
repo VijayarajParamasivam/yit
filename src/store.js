@@ -1,4 +1,4 @@
-// Everything Yit remembers, in one local JSON file. Nothing is uploaded.
+// Everything Yit remembers about your music, in one local JSON file. None of it is uploaded.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

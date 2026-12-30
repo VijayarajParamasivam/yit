@@ -2,16 +2,17 @@
   "manifest_version": "0.3",
   "name": "yit",
   "display_name": "Yit Music",
-  "version": "4.1.3",
+  "version": "4.2.0",
   "description": "Ask for a song and it plays. Your AI picks, queues and learns what you like.",
-  "long_description": "Plays music in the background with no window. On first start it downloads its audio tools (about 135 MB: yt-dlp, mpv and Deno, from their official GitHub releases) into the .yit folder in your user folder, and keeps yt-dlp up to date. Likes and history stay on your computer. Music stops when you quit the AI app.",
+  "long_description": "Plays music in the background with no window. On first start it downloads its audio tools (about 135 MB: yt-dlp, mpv and Deno, from their official GitHub releases) into the .yit folder in your user folder, and keeps yt-dlp up to date. Likes and history stay on your computer. It counts users and minutes listened anonymously, tells you first, and stops if you ask. Music stops when you quit the AI app.",
   "author": { "name": "Vijayaraj Paramasivam", "url": "https://github.com/VijayarajParamasivam/yit" },
   "repository": { "type": "git", "url": "https://github.com/VijayarajParamasivam/yit" },
   "license": "GPL-3.0-or-later",
+  "privacy_policies": ["https://github.com/VijayarajParamasivam/yit/blob/master/PRIVACY.md"],
   "server": {
     "type": "node",
     "entry_point": "dist/server.mjs",
-    "mcp_config": { "command": "node", "args": ["${__dirname}/dist/server.mjs"] }
+    "mcp_config": { "command": "node", "args": ["${__dirname}/dist/server.mjs"], "env": { "YIT_FROM": "mcpb" } }
   },
   "tools": [
     { "name": "play", "description": "Play songs now, next, or at the end of the queue" },
