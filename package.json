@@ -1,7 +1,7 @@
 {
   "name": "yit-mcp",
   "version": "4.2.0",
-  "statsUrl": "",
+  "statsUrl": "https://yit-counter.pages.dev/v1/listen",
   "description": "Music your AI controls. Ask Claude, Gemini or any MCP app for a song and it plays.",
   "type": "module",
   "license": "GPL-3.0-or-later",

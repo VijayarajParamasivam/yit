@@ -18,5 +18,10 @@ Set the same version in `package.json`, `manifest.json` and `gemini-extension.js
     npx wrangler d1 execute yit-counter --remote --file schema.sql
     npx wrangler secret put STATS_PASSWORD
     npx wrangler deploy
+    cd address
+    npx wrangler pages project create yit-counter --production-branch master --force   # first time only
+    npx wrangler pages deploy --branch master
 
-The totals are at `/stats`: any user name, and that password. Setting `PUBLIC` to `yes` opens them to everyone, along with `/badge/hours`, `/badge/people` and `/badge/downloads` for README badges.
+`address/` gives it the public address yit-counter.pages.dev. Every installed Yit uses the address it was built with, so don't change it.
+
+The totals are at <https://yit-counter.pages.dev/stats>: any user name, and that password. Setting `PUBLIC` to `yes` opens them to everyone, along with `/badge/hours`, `/badge/people` and `/badge/downloads` for README badges.

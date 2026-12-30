@@ -2,11 +2,14 @@
   "name": "yit-counter",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
+  // Reached only through address/, at yit-counter.pages.dev, never at the account's own workers.dev name.
+  "workers_dev": false,
+  "preview_urls": false,
   // Cloudflare's own request log stays off, so nothing about a visitor is kept there either.
   "observability": { "enabled": false },
   "triggers": { "crons": ["17 */6 * * *"] },
   // "yes" opens /stats and the badges to everyone. Until then /stats asks for STATS_PASSWORD.
   "vars": { "PUBLIC": "no" },
-  "d1_databases": [{ "binding": "DB", "database_name": "yit-counter", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "yit-counter", "database_id": "25676dec-9057-406e-bd4f-31d2d756a07c" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4200", "simple": { "limit": 6, "period": 60 } }]
 }
