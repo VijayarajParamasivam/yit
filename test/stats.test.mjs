@@ -35,6 +35,20 @@ test("keeps the minutes when the counter is down", async () => {
   answer = 500; stats.add(120); await stats.send(Date.now() + 200 * min); assert.equal(file().seconds, 150);
   answer = 200; await stats.send(Date.now() + 300 * min); assert.equal(file().seconds, 30); assert.equal(got.at(-1).minutes, 2);
 });
+test("tries again after 5 minutes, then 10, and at most hourly once it arrives", async () => {
+  const at = (m) => stats.send(Date.now() + m * min); let n = got.length; answer = 500; stats.add(120);
+  await at(400); assert.equal(got.length, ++n); assert.equal(file().problem, "the counter answered 500");
+  await at(404); assert.equal(got.length, n); await at(406); assert.equal(got.length, ++n);
+  await at(412); assert.equal(got.length, n); answer = 200; await at(417); assert.equal(got.length, ++n);
+  assert.equal(file().fails, undefined); assert.equal(file().problem, undefined); assert.equal(file().seconds, 30);
+  stats.add(120); await at(430); assert.equal(got.length, n); await at(478); assert.equal(got.length, ++n);
+});
+test("a site that can't be reached is tried again too", async () => {
+  const real = globalThis.fetch; globalThis.fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } }); };
+  try { stats.add(60); await stats.send(Date.now() + 600 * min); } finally { globalThis.fetch = real; }
+  assert.equal(file().problem, "TypeError ECONNRESET"); assert.equal(file().fails, 1); assert.equal(file().seconds, 90);
+  await stats.send(Date.now() + 606 * min); assert.equal(file().fails, undefined); assert.equal(file().seconds, 30);
+});
 test("off means nothing kept and nothing sent, and on again isn't a new install", async () => {
   const n = got.length; stats.add(600);
   assert.equal(stats.turn(false).usage_stats, "off"); stats.add(600);

@@ -8,6 +8,7 @@ const COUNTER = process.env.YIT_STATS_URL ?? (process.env.YIT_SILENT ? "" : __ST
 const FILE = join(HOME, "stats.json");
 const WAIT = Number(process.env.YIT_STATS_WAIT ?? 600) * 1000; // after telling the user, time to say no
 const EVERY = Number(process.env.YIT_STATS_EVERY ?? 3600) * 1000;
+const RETRY = 300 * 1000; // after a message didn't arrive; doubles each time, up to EVERY
 const MOST = 240; // minutes in one message
 export const NOTICE = 'Yit counts how many people use it and for how many minutes, anonymously. It never sends songs, searches or who you are. To turn this off, say "turn off Yit stats". Details: https://github.com/VijayarajParamasivam/yit/blob/master/PRIVACY.md';
 
@@ -58,18 +59,23 @@ export function add(seconds) {
 let sending = false;
 /** Closing: keep the minutes for next time, since a message cut off halfway could be counted twice. */
 export const hold = () => { sending = true; };
-/** At most once an hour, and never in the way of the music. */
+const pause = (s) => (s.fails ? Math.min(EVERY, RETRY * 2 ** (s.fails - 1)) : EVERY);
+/** At most one message an hour arrives. Never in the way of the music. */
 export async function send(now = Date.now()) {
   const s = read();
-  if (sending || !enabled(s) || !s.toldAt || now - s.toldAt < WAIT || now - (s.triedAt || 0) < EVERY || !(s.seconds >= 60)) return;
+  if (sending || !enabled(s) || !s.toldAt || now - s.toldAt < WAIT || now - (s.triedAt || 0) < pause(s) || !(s.seconds >= 60)) return;
   sending = true;
   const m = message(s, now);
   try {
     write({ ...s, triedAt: now });
-    let arrived;
-    try { arrived = (await fetch(COUNTER, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), signal: AbortSignal.timeout(10000) })).ok; }
-    catch (e) { arrived = e.name === "TimeoutError"; } // it may have been counted; better to miss some than to count twice
+    let arrived, problem;
+    try {
+      const r = await fetch(COUNTER, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), signal: AbortSignal.timeout(10000) });
+      if (!(arrived = r.ok)) problem = `the counter answered ${r.status}`;
+    } catch (e) { arrived = e.name === "TimeoutError"; problem = `${e.name} ${e.cause?.code || e.message}`; } // it may have been counted; better to miss some than to count twice
     const after = read(); // the user may have turned it off, or another song may have ended
-    if (arrived && !after.off) write({ ...after, seconds: Math.max(0, (after.seconds || 0) - m.minutes * 60), counted: true, month: month(now) });
+    if (after.off) return;
+    if (arrived) write({ ...after, seconds: Math.max(0, (after.seconds || 0) - m.minutes * 60), counted: true, month: month(now), fails: undefined, problem });
+    else write({ ...after, fails: (after.fails || 0) + 1, problem });
   } catch (e) { console.error("yit: could not save the usage count:", e.message); } finally { sending = false; }
 }

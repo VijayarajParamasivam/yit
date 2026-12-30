@@ -8,7 +8,7 @@ Your likes, dislikes, history and searches are saved in the `.yit` folder in you
 
 ## What Yit counts
 
-From version 4.2.0, Yit counts how many people use it and for how many minutes. Yit tells you before anything is sent. At most once an hour, while you listen, it sends:
+From version 4.2.0, Yit counts how many people use it and for how many minutes. Yit tells you before anything is sent. At most once an hour, while you listen, it sends the message below. If one doesn't arrive, Yit tries again sooner.
 
 | Sent | Example |
 |---|---|
