@@ -7,7 +7,7 @@ Ask your AI for a song and it plays. No window, no terminal, nothing else to ope
 ## What you need
 
 - A PC with Windows 10 or 11 (64-bit, Intel or AMD). Tested on Windows 11.
-- An internet connection, and speakers or headphones.
+- An internet connection.
 - About 300 MB of free space for the audio tools. Yit downloads and updates them by itself.
 - [Claude Desktop](https://claude.ai/download), signed in to your Claude account. You don't need Node.js, Python or a YouTube account.
 
@@ -52,7 +52,7 @@ For any other app that runs local MCP servers, set the command to `npx` with the
 ## If something goes wrong
 
 - **Claude doesn't use Yit:** check that Yit Music is turned on in Claude's extension settings, then open a new chat.
-- **No sound:** check that your speakers or headphones are connected, then say "play".
+- **No sound:** check the volume and which sound output Windows is using, then say "play".
 - **A button controls something else:** Windows may send it to another player, such as a browser video. Close that one and try again.
 - **An update changed nothing:** quit Claude completely (right-click its icon near the clock and choose Quit), then open it again.
 - **Still stuck?** [Open an issue](https://github.com/VijayarajParamasivam/yit/issues) and say what Claude told you.
@@ -66,15 +66,6 @@ For any other app that runs local MCP servers, set the command to `npx` with the
 - If YouTube changes and songs stop playing, Yit updates yt-dlp and tries again by itself.
 - Windows is tested. macOS and Linux are untested and need `yt-dlp`, `deno` and `mpv` installed first.
 - Yit is not affiliated with YouTube. Playing YouTube audio this way isn't permitted by YouTube's terms; how you use it is your responsibility.
-
-## Develop
-
-    npm install
-    npm test                 # quick checks
-    npm run test:features    # plays real songs silently
-    npm run package          # builds yit.mcpb
-
-To release: set the same version in `package.json`, `manifest.json` and `gemini-extension.json`, then publish a GitHub release tagged `v<version>`. The workflow tests it and attaches `yit.mcpb`. Then run `npm publish` to update npm.
 
 ## The old Python version
 
