@@ -66,6 +66,11 @@ test("adds up downloads: npm in yearly pieces, and only install files on GitHub"
   assert.equal(await fileDownloads(async () => [{ assets: [{ name: "yit.mcpb", download_count: 4 }, { name: "yit.whl", download_count: 90 }] }, { assets: [] }, { assets: [{ name: "yit.mcpb", download_count: 3 }] }]), 7);
 });
 
+test("when GitHub refuses, takes the exact number from Shields.io, never a rounded one", async () => {
+  const sites = (value) => async (url) => { if (url.includes("api.github.com")) throw new Error("api.github.com answered 403"); return { value }; };
+  assert.equal(await fileDownloads(sites("16 [yit.mcpb]")), 16);
+  for (const v of ["1.2k [yit.mcpb]", "invalid", undefined]) await assert.rejects(fileDownloads(sites(v)), /answered 403/);
+});
 test("the counter asks again when a site refuses, and gives up with the reason", async () => {
   let asked = 0; const site = (good) => async () => (++asked >= good ? { ok: true, json: async () => 16 } : { ok: false, status: 403 });
   assert.equal(await get("https://api.github.com/x", [0, 0], site(3)), 16); assert.equal(asked, 3);

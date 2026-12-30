@@ -39,7 +39,14 @@ export async function npmDownloads(today = day(), fetchJson = (url) => get(url))
   return total;
 }
 export async function fileDownloads(fetchJson = (url) => get(url)) {
-  const releases = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
+  let releases;
+  try { releases = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=100`); } catch (refused) {
+    // Shields.io reads the same number from GitHub. It rounds big ones ("1.2k"), so only an exact one counts.
+    const badge = await fetchJson(`https://img.shields.io/github/downloads/${REPO}/yit.mcpb.json`).catch(() => null);
+    const exact = /^(\d+)( \[|$)/.exec(badge?.value ?? "");
+    if (!exact) throw refused;
+    return Number(exact[1]);
+  }
   return releases.flatMap((r) => r.assets).filter((a) => a.name.endsWith(".mcpb")).reduce((n, a) => n + a.download_count, 0);
 }
 async function saveDownloads(env) {
