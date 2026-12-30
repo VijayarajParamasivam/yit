@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "yit",
   "display_name": "Yit Music",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "description": "Ask for a song and it plays. Your AI picks, queues and learns what you like.",
   "long_description": "Plays music in the background with no window. On first start it downloads its audio tools (about 135 MB: yt-dlp, mpv and Deno, from their official GitHub releases) into the .yit folder in your user folder, and keeps yt-dlp up to date. Likes and history stay on your computer. It counts users and minutes listened anonymously, tells you first, and stops if you ask. Music stops when you quit the AI app.",
   "author": { "name": "Vijayaraj Paramasivam", "url": "https://github.com/VijayarajParamasivam/yit" },

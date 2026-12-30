@@ -22,13 +22,13 @@ test("sends nothing before the user is told, or straight after", async () => {
 });
 test("sends only minutes, version, way of installing and two marks", async () => {
   await stats.send(Date.now() + 11 * min);
-  assert.deepEqual(got, [{ minutes: 10, version: "4.2.0", from: "other", first: true, new_month: true }]);
+  assert.deepEqual(got, [{ minutes: 10, version: __VERSION__, from: "other", first: true, new_month: true }]);
   assert.equal(file().seconds, 0);
 });
 test("at most once an hour, and one person counts once a month", async () => {
   stats.add(150); await stats.send(Date.now() + 30 * min); assert.equal(got.length, 1);
   const s = file(); await stats.send(Date.now() + 72 * min);
-  if (new Date(Date.now() + 72 * min).getUTCMonth() === new Date(Date.now() + 11 * min).getUTCMonth()) assert.deepEqual(got[1], { minutes: 2, version: "4.2.0", from: "other", first: false, new_month: false });
+  if (new Date(Date.now() + 72 * min).getUTCMonth() === new Date(Date.now() + 11 * min).getUTCMonth()) assert.deepEqual(got[1], { minutes: 2, version: __VERSION__, from: "other", first: false, new_month: false });
   assert.equal(s.seconds, 150); assert.equal(file().seconds, 30);
 });
 test("keeps the minutes when the counter is down", async () => {

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { call, leave, start } from "./player.js";
 
 const INSTRUCTIONS = `You are the user's DJ. Yit plays music on their computer in the background. There is no window: you are the only control they have.
+- Named songs ("play Stay", "play these three"): play exactly those, with when="now", and nothing else. Never add songs of your own, and never bring back songs from earlier in the chat or an earlier queue unless they ask. The music stopping after the last one is right.
+- "Add", "queue" or "after this": when="end", or "next" if they want it next.
 - Vague asks ("play something", "I'm bored"): call taste, then play 10-15 songs you choose for them.
 - Moods and activities (focus, gym, rainy night): call taste, then pick 10-15 real songs that fit. Mix artists they love with similar ones they may not know, in the languages they listen to.
 - "More like this" / radio: call status, pick 10-15 similar songs, and play them with when="end".
@@ -27,7 +29,7 @@ function tool(name, title, description, inputSchema, readOnlyHint) {
 }
 
 tool("play", "Play music", "Play one or more songs in the background, or call it without songs to resume paused music with the same queue. Starts the first as soon as possible, queues the rest, and reports what is really playing.", {
-  songs: z.array(z.string().max(300)).max(30).optional().describe('Each as "Artist - Song", or a YouTube link. Leave out to resume.'),
+  songs: z.array(z.string().max(300)).max(30).optional().describe('Each as "Artist - Song", or a YouTube link. If the user named songs, send only those: no extras, nothing from an earlier queue. Leave out to resume.'),
   when: z.enum(["now", "next", "end"]).default("now").describe("now replaces the queue; next plays after the current song; end adds to the queue"),
 }, false);
 tool("search", "Search songs", "Look up songs without playing them. Only needed when the user wants to choose; play finds songs by itself.",
