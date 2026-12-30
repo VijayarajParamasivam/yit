@@ -1,0 +1,12 @@
+{
+  "name": "yit-counter",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  // Cloudflare's own request log stays off, so nothing about a visitor is kept there either.
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["17 */6 * * *"] },
+  // "yes" opens /stats and the badges to everyone. Until then /stats asks for STATS_PASSWORD.
+  "vars": { "PUBLIC": "no" },
+  "d1_databases": [{ "binding": "DB", "database_name": "yit-counter", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4200", "simple": { "limit": 6, "period": 60 } }]
+}

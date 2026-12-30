@@ -63,6 +63,7 @@ For any other app that runs local MCP servers, set the command to `npx` with the
 - Like YouTube Music, the previous button replays the song once it is 3 seconds in, and goes back before that.
 - Music stops when you quit the AI app.
 - Likes and history stay on your computer, in `.yit/music.json`.
+- Yit counts how many people use it and for how many minutes, without knowing who you are or what you play. It tells you first, and "turn off Yit stats" stops it. See [Privacy](PRIVACY.md).
 - If YouTube changes and songs stop playing, Yit updates yt-dlp and tries again by itself.
 - Windows is tested. macOS and Linux are untested and need `yt-dlp`, `deno` and `mpv` installed first.
 - Yit is not affiliated with YouTube. Playing YouTube audio this way isn't permitted by YouTube's terms; how you use it is your responsibility.
