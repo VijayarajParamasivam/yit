@@ -11,7 +11,7 @@ const home = process.env.YIT_HOME = mkdtempSync(join(tmpdir(), "yit-stats-"));
 delete process.env.DO_NOT_TRACK; delete process.env.YIT_STATS;
 Object.assign(process.env, { YIT_STATS_URL: `http://127.0.0.1:${web.address().port}/v1/listen`, YIT_STATS_WAIT: "600", YIT_STATS_EVERY: "3600" });
 const stats = await import("../src/stats.js");
-const { npmDownloads, fileDownloads } = await import("../counter/worker.js");
+const { npmDownloads, fileDownloads, get } = await import("../counter/worker.js");
 const file = () => JSON.parse(readFileSync(join(home, "stats.json"), "utf8")), min = 60000, soon = () => new Promise((r) => setTimeout(r, 60));
 test.after(() => web.close());
 
@@ -64,4 +64,15 @@ test("adds up downloads: npm in yearly pieces, and only install files on GitHub"
   const asked = []; assert.equal(await npmDownloads("2028-02-01", async (u) => { asked.push(u.match(/point\/(.+)\/yit/)[1]); return { downloads: 5 }; }), 10);
   assert.deepEqual(asked, ["2026-12-29:2027-12-28", "2027-12-29:2028-02-01"]);
   assert.equal(await fileDownloads(async () => [{ assets: [{ name: "yit.mcpb", download_count: 4 }, { name: "yit.whl", download_count: 90 }] }, { assets: [] }, { assets: [{ name: "yit.mcpb", download_count: 3 }] }]), 7);
+});
+
+test("when GitHub refuses, takes the exact number from Shields.io, never a rounded one", async () => {
+  const sites = (value) => async (url) => { if (url.includes("api.github.com")) throw new Error("api.github.com answered 403"); return { value }; };
+  assert.equal(await fileDownloads(sites("16 [yit.mcpb]")), 16);
+  for (const v of ["1.2k [yit.mcpb]", "invalid", undefined]) await assert.rejects(fileDownloads(sites(v)), /answered 403/);
+});
+test("the counter asks again when a site refuses, and gives up with the reason", async () => {
+  let asked = 0; const site = (good) => async () => (++asked >= good ? { ok: true, json: async () => 16 } : { ok: false, status: 403 });
+  assert.equal(await get("https://api.github.com/x", [0, 0], site(3)), 16); assert.equal(asked, 3);
+  asked = 0; await assert.rejects(get("https://api.github.com/x", [0, 0], site(9)), /api\.github\.com answered 403/); assert.equal(asked, 3);
 });

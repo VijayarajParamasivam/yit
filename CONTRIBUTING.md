@@ -11,7 +11,7 @@ Set the same version in `package.json`, `manifest.json` and `gemini-extension.js
 
 ## The usage counter
 
-`counter/` is a Cloudflare Worker that keeps daily totals and checks the npm and GitHub download counts every six hours. Yit sends to the address in `statsUrl` in `package.json`; while that is empty, nothing is counted and nobody is asked.
+`counter/` is a Cloudflare Worker that keeps daily totals and checks the npm and GitHub download counts every hour. Yit sends to the address in `statsUrl` in `package.json`; while that is empty, nothing is counted and nobody is asked.
 
     cd counter
     npx wrangler d1 create yit-counter                     # put the id it prints in wrangler.jsonc

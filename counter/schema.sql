@@ -6,3 +6,5 @@ CREATE TABLE IF NOT EXISTS usage (
 ) WITHOUT ROWID;
 -- Running totals from npm and GitHub, as they stood each day.
 CREATE TABLE IF NOT EXISTS downloads (day TEXT PRIMARY KEY, npm INTEGER, mcpb INTEGER) WITHOUT ROWID;
+-- When each site last gave its number, and what went wrong if the latest check failed.
+CREATE TABLE IF NOT EXISTS checks (site TEXT PRIMARY KEY, worked TEXT, problem TEXT) WITHOUT ROWID;
