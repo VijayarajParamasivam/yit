@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.YIT_HOME = mkdtempSync(join(tmpdir(), "yit-unit-"));
-const { videoId, rank } = await import("../src/youtube.js");
+const { pick, playlistId, videoId, rank } = await import("../src/youtube.js");
 const store = await import("../src/store.js");
 const { explain } = await import("../src/engine.js");
 const { newer } = await import("../src/tools.js");
@@ -57,4 +57,14 @@ test("a disliked song stays out even as a different upload", () => {
 });
 test("compares versions, nightlies included", () => {
   assert.ok(newer("2026.12.22.232701", "2026.12.12")); assert.ok(newer("2026.12.12", "2026.07.04")); assert.ok(!newer("2026.12.12", "2026.12.12"));
+});
+test("reads playlist links, and only YouTube's", () => {
+  assert.equal(playlistId("https://www.youtube.com/playlist?list=PLT7-N9uBlU2k2ewy7OFqFSWsStFJmVCgm"), "PLT7-N9uBlU2k2ewy7OFqFSWsStFJmVCgm");
+  for (const u of ["top phonk songs", "https://evil.com/playlist?list=PLT7-N9uBlU2k2ewy7", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]) assert.equal(playlistId(u), null, u);
+});
+test("takes each song once from playlists, without mixes, clips or removed videos", () => {
+  const s = (id, title, seconds) => ({ id, title, seconds });
+  const a = [s("1", "A - One (Official Video)", 180), s("2", "Phonk Mix 2 Hours", 7200), s("3", "[Deleted video]", 0), s("4", "Teaser", 20)], b = [s("5", "A - One [Lyrics]", 181), s("6", "B - Two", 200), s("7", "C - Three", 200)];
+  assert.deepEqual(pick([a, b], 100).map((x) => x.id), ["1", "6", "7"]);
+  assert.deepEqual(pick([a, b], 2).map((x) => x.id), ["1", "6"]);
 });

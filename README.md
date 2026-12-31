@@ -32,7 +32,7 @@ Then just talk to it:
 |---|---|
 | "Play something for a night drive" | Claude picks the songs |
 | "Add Closer and Despacito to the queue" | They play after the current songs |
-| "Queue 100 songs I'd love" | Claude fills the queue in one go |
+| "Queue 100 top phonk songs" | A full queue in one go, from YouTube playlists |
 | "Pause", "play", "skip", "louder" | Just that. "Play" carries on where it stopped |
 | "Loop this song" | It repeats until you play or skip to another song |
 | "I love this" / "Never play this again" | Yit remembers |

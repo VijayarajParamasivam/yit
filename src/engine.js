@@ -3,17 +3,17 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { HOME } from "./store.js";
 import * as tools from "./tools.js";
-import { linkInfo, quickSearch, rank, songUrl, videoId } from "./youtube.js";
+import { linkInfo, pick, playlistId, quickSearch, rank, songUrl, videoId } from "./youtube.js";
 
 /** kind: "song" (this video can't play), "network", "bot" (YouTube wants a sign-in), or "tool" (yt-dlp looks outdated). */
 export class PlayError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
 
 export function explain(stderr) {
   const line = (stderr.trim().split(/\r?\n/).filter((l) => l.startsWith("ERROR")).pop() || stderr.trim().split(/\r?\n/).pop() || "unknown error")
-    .replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11}:\s*)?/, "").slice(0, 200);
+    .replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11,}:\s*)?(YouTube said:\s*)?/, "").slice(0, 200);
   if (/not a bot/i.test(line)) return new PlayError("bot", "YouTube is asking this connection to prove it isn't a bot. Wait a while and try again.");
   if (/getaddrinfo|timed out|urlopen|connection|network|resolve host|SSL/i.test(line)) return new PlayError("network", "Couldn't reach YouTube. Check the internet connection.");
-  if (/private|unavailable|removed|not available in your|your country|confirm your age|age.restricted|members|premieres|live event|copyright|terminated/i.test(line)) return new PlayError("song", line);
+  if (/private|unavailable|does not exist|removed|not available in your|your country|confirm your age|age.restricted|members|premieres|live event|copyright|terminated/i.test(line)) return new PlayError("song", line);
   return new PlayError("tool", line);
 }
 
@@ -67,6 +67,22 @@ export async function search(query, limit = 5) {
     songs = (d.entries || []).filter((x) => x?.id).map((x) => ({ id: x.id, title: x.title || x.id, channel: (x.channel || x.uploader || "").replace(/ - Topic$/, ""), seconds: x.duration || 0 }));
   }
   return rank(query, songs).slice(0, limit);
+}
+
+const entries = async (url, most) => {
+  const d = JSON.parse(await ytdlp(["-J", "--flat-playlist", "--playlist-items", `1:${most}`, "--", url]));
+  return { title: d.title || "", list: (d.entries || []).filter((x) => x?.id) };
+};
+/** Many real songs at once from YouTube playlists: a link to one, or what they should be about ("top phonk"). */
+export async function playlist(input, count) {
+  const link = playlistId(input);
+  const ids = link ? [link] : (await entries(`https://www.youtube.com/results?search_query=${encodeURIComponent(input)}&sp=EgIQAw%253D%253D`, 4)).list.map((x) => x.id);
+  const got = await Promise.allSettled(ids.map((id) => entries(`https://www.youtube.com/playlist?list=${encodeURIComponent(id)}`, 100)));
+  const good = got.filter((g) => g.status === "fulfilled").map((g) => g.value);
+  if (!good.length && got.length) throw got[0].reason;
+  const songs = pick(good.map((g) => g.list.map((x) => ({ id: x.id, title: x.title || x.id, channel: (x.channel || x.uploader || "").replace(/ - Topic$/, ""), seconds: x.duration || 0, asked: "", backups: [] }))), count);
+  if (!songs.length) throw new PlayError("song", link ? "That playlist has no songs Yit can play. It may be private." : "No playlist with songs came up for that.");
+  return { songs, from: good.filter((g) => g.list.some((x) => songs.some((s) => s.id === x.id))).map((g) => g.title) };
 }
 
 /** "Artist - Song" or a YouTube link -> a song, plus backups in case the first can't play. */

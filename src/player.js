@@ -4,7 +4,7 @@ import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PlayError, audio, find, search } from "./engine.js";
+import { PlayError, audio, find, playlist as fromPlaylists, search } from "./engine.js";
 import { Mpv } from "./mpv.js";
 import * as stats from "./stats.js";
 import * as store from "./store.js";
@@ -304,10 +304,21 @@ function lookUp(songs) {
   return { found, missing, all, firstFound };
 }
 
+/** Songs from playlists. Needs yt-dlp, which a first start is still downloading. */
+async function fetchPlaylist(about, count) {
+  const ready = await Promise.race([tools.ensure().then(() => true), sleep(20000)]);
+  if (!ready) throw new Error(`Yit is still downloading its audio tools (${tools.percent()}%). Ask again in a minute.`);
+  try { return await fromPlaylists(about, count); } catch (e) {
+    if (e.kind !== "tool" || !await tools.repair(false)) throw e;
+    return fromPlaylists(about, count);
+  }
+}
+
 let request = 0;
-async function play({ songs = [], when = "now" }) {
+async function play({ songs = [], when = "now", playlist = "", count = 50 }) {
   songs = songs.map((s) => s.trim()).filter(Boolean);
-  if (!songs.length) { // just "play": carry on with the same queue
+  playlist = playlist.trim();
+  if (!songs.length && !playlist) { // just "play": carry on with the same queue
     if (!queue[pos]) throw new Error("Nothing is paused or queued. Choose songs and call play with them.");
     return control({ action: "resume" });
   }
@@ -315,10 +326,17 @@ async function play({ songs = [], when = "now" }) {
   if (tools.intact("mpv") || process.platform !== "win32") mpv.start(db.volume).catch(() => {}); // warm it up while searching
   const seenNames = new Set(), long = songs.length > LONG;
   if (long) songs = songs.filter((s) => { const k = videoId(s) || store.songKey(s) || s; return !seenNames.has(k) && seenNames.add(k); });
-  const look = lookUp(long ? songs.slice(0, FIRST) : songs), several = songs.length > 1, left = [];
+  const look = lookUp(long ? songs.slice(0, FIRST) : songs), several = songs.length > 1 || !!playlist, left = [];
   const keep = (s) => { if (several && store.isBlocked(db, s)) { left.push(s.title); return false; } return true; };
   const rest = long ? songs.slice(FIRST).map((s) => later(s, when === "now")) : [];
-  const extras = () => ({ ...(look.missing.length && { not_found: look.missing }), ...(left.length && { left_out_disliked: left }) });
+  let from = null;
+  if (playlist) {
+    const got = await fetchPlaylist(playlist, count);
+    from = got.from; rest.push(...got.songs.map((s) => ({ ...s, uid: randomUUID() })));
+    if (mine !== request) return { note: "A newer request replaced this one.", ...status() };
+    songs = [...songs, playlist];
+  }
+  const extras = () => ({ ...(from && { from_playlists: from }), ...(look.missing.length && { not_found: look.missing }), ...(left.length && { left_out_disliked: left }) });
 
   if (when !== "now" && active()) {
     await look.all;
@@ -342,7 +360,7 @@ async function play({ songs = [], when = "now" }) {
   if (mine === request && queue[0] === head) {
     left.length = 0;
     const seen = new Set([head.id]);
-    queue.push(...look.found.filter((s) => s && s !== head && !seen.has(s.id) && seen.add(s.id) && keep(s)), ...rest.filter((s) => s !== head && keep(s)));
+    queue.push(...look.found.filter((s) => s && s !== head && !seen.has(s.id) && seen.add(s.id) && keep(s)), ...rest.filter((s) => s !== head && !(s.id && seen.has(s.id)) && keep(s)));
     saveSession();
     if (state === "playing") prepareNext();
     else if (state === "failed" && queue[1] && gen === g && !problem?.includes("internet")) playAt(1, { reason: null });

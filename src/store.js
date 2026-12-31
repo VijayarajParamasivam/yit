@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { songUrl } from "./youtube.js";
+import { songKey, songUrl } from "./youtube.js";
+export { songKey };
 
 export const HOME = process.env.YIT_HOME || join(homedir(), ".yit");
 /** Private channel names. A pipe, not a network port, so no website can reach it. */
@@ -50,8 +51,6 @@ export function partOfDay(date = new Date()) {
   return h < 5 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 22 ? "evening" : "night";
 }
 
-/** The same song often has many uploads, so compare the name (without "(Official Video)") as well as the video. */
-export const songKey = (t) => (t || "").replace(/[([][^)\]]*[)\]]/g, " ").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") || "";
 const same = (a, b) => !!songKey(a) && songKey(a) === songKey(b);
 export const isSameSong = (a, b) => (!!a.id && a.id === b.id) || same(a.title, b.title) || same(a.asked, b.asked);
 

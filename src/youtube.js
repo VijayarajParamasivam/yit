@@ -1,6 +1,9 @@
 // Song lookup by name. Fast path only: if YouTube changes this search, engine.js
 // falls back to yt-dlp's own search, which gets fixed by self-update.
 
+/** The same song often has many uploads, so compare the name, without "(Official Video)". */
+export const songKey = (t) => (t || "").replace(/[([][^)\]]*[)\]]/g, " ").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") || "";
+
 export function videoId(input) {
   let u;
   try { u = new URL(String(input).trim()); } catch { return null; }
@@ -10,6 +13,27 @@ export function videoId(input) {
   else if (host === "youtube.com" || host === "youtube-nocookie.com")
     id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
   return /^[\w-]{11}$/.test(id || "") ? id : null;
+}
+
+/** The id in a link to a YouTube playlist, or null. */
+export function playlistId(input) {
+  let u;
+  try { u = new URL(String(input).trim()); } catch { return null; }
+  if (!/^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)$/.test(u.hostname)) return null;
+  const id = u.searchParams.get("list") || "";
+  return /^[\w-]{10,60}$/.test(id) ? id : null;
+}
+
+/** Songs worth queueing from several playlists: the first playlist's first, then the others', each song once. */
+export function pick(lists, count) {
+  const out = [], names = new Set();
+  for (const s of lists.flat()) {
+    const name = songKey(s.title);
+    if (!s.seconds || s.seconds < 60 || s.seconds > 900 || names.has(s.id) || (name && names.has(name))) continue; // removed, a short clip, or an hours-long mix
+    names.add(s.id).add(name); out.push(s);
+    if (out.length >= count) break;
+  }
+  return out;
 }
 
 export const songUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
