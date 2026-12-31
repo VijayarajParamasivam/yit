@@ -53,7 +53,7 @@ export function partOfDay(date = new Date()) {
 /** The same song often has many uploads, so compare the name (without "(Official Video)") as well as the video. */
 export const songKey = (t) => (t || "").replace(/[([][^)\]]*[)\]]/g, " ").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") || "";
 const same = (a, b) => !!songKey(a) && songKey(a) === songKey(b);
-export const isSameSong = (a, b) => a.id === b.id || same(a.title, b.title) || same(a.asked, b.asked);
+export const isSameSong = (a, b) => (!!a.id && a.id === b.id) || same(a.title, b.title) || same(a.asked, b.asked);
 
 export const isBlocked = (db, s) => db.disliked.some((d) => isSameSong(d, s))
   || db.blockedArtists.some((a) => `${s.title} ${s.channel} ${s.asked || ""}`.toLowerCase().includes(a.toLowerCase()));

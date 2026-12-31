@@ -22,7 +22,7 @@ function* renderers(node) {
 
 const seconds = (t) => (t ? t.split(":").reduce((a, n) => a * 60 + Number(n), 0) : 0);
 
-const NOT_THE_SONG = ["cover", "karaoke", "reaction", "remix", "slowed", "reverb", "8d", "sped up", "nightcore",
+const NOT_THE_SONG = ["cover", "karaoke", "reaction", "react", "reacts", "reacting", "first time hearing", "remix", "slowed", "reverb", "8d", "sped up", "nightcore",
   "instrumental", "live", "tutorial", "lesson", "hour", "hours", "jukebox", "trailer", "teaser", "promo", "status", "mashup",
   "performance", "performing", "concert", "audio launch", "unplugged", "bgm", "making of", "dance", "interview"];
 

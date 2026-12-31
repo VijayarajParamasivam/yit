@@ -20,6 +20,7 @@ test("puts the real song above covers and loops unless asked", () => {
   assert.equal(rank("artist song", s)[0].title, "Song (Official)");
   assert.equal(rank("song karaoke", s)[0].title, "Song (Karaoke)");
   assert.equal(rank("Anirudh - Hukum", [{ title: "Anirudh's Rocking Performance of Hukum | Audio Launch", seconds: 260 }, { title: "Hukum Lyric Video", seconds: 210 }])[0].title, "Hukum Lyric Video");
+  assert.equal(rank("Adele - Hello", [{ title: "GEN Z REACTS TO ADELE - HELLO! (FIRST TIME HEARING)", seconds: 600 }, { title: "Hello (Lyrics)", seconds: 295 }, { title: "Adele Hello Lyrics", seconds: 295 }]).at(-1).title.slice(0, 5), "GEN Z");
 });
 test("tells finished, skipped and failed listens apart", () => {
   assert.equal(store.outcome({ reason: "ended", listened: 190, duration: 200 }), "finished");

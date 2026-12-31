@@ -30,5 +30,6 @@ Tell your AI **"turn off Yit stats"**. Minutes that were not sent yet are delete
 
 - **YouTube**, to find and play songs. YouTube sees your IP address and what you play, as it does when you visit it.
 - **GitHub**, to download and update its audio tools.
+- **npm**, to look for a new version of Yit once a day and download it. Nothing about you is sent, but npm sees your IP address, as any website does. "Turn off Yit updates" stops this, or set the environment variable `YIT_UPDATE=off`.
 
 Questions? [Open an issue](https://github.com/VijayarajParamasivam/yit/issues).
