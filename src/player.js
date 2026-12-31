@@ -4,17 +4,20 @@ import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PlayError, audio, find, search } from "./engine.js";
+import { PlayError, audio, find, playlist as fromPlaylists, search } from "./engine.js";
 import { Mpv } from "./mpv.js";
 import * as stats from "./stats.js";
 import * as store from "./store.js";
 import * as tools from "./tools.js";
-import { songUrl } from "./youtube.js";
+import * as update from "./update.js";
+import { playlistRequest, songUrl, videoId } from "./youtube.js";
 
 const VERSION = __VERSION__;
 const PIPE = store.pipe("api"), SESSION = join(store.HOME, "session.json");
 const REPLY_WITHIN = 45000; // AI apps give up on slow tools at about a minute
 const AHEAD = 2;            // songs prepared in advance
+const LONG = 12, FIRST = 6; // a longer list has only its first few songs looked up at once, the rest shortly before they play
+const SHOWN = 20;           // titles of the queue shown to the AI
 const REPLAY_AFTER = 3;     // seconds in, the previous button replays the song instead of going back (as YouTube Music does)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,7 +40,7 @@ function until(test, ms) {
 }
 
 // ---------- what is playing ----------
-const brief = (s) => ({ title: s.title, channel: s.channel, url: songUrl(s.id) });
+const brief = (s) => ({ title: s.title, channel: s.channel, ...(s.id && { url: songUrl(s.id) }) });
 const active = () => ["loading", "playing", "paused"].includes(state);
 
 function status() {
@@ -45,7 +48,8 @@ function status() {
   return {
     state,
     ...(s && state !== "stopped" && { now_playing: { ...brief(s), position_seconds: Math.round(time), length_seconds: Math.round(duration || s.seconds || 0) } }),
-    up_next: queue.slice(pos + 1).map((x) => x.title),
+    up_next: queue.slice(pos + 1, pos + 1 + SHOWN).map((x) => x.title),
+    ...(queue.length - pos - 1 > SHOWN && { up_next_total: queue.length - pos - 1 }),
     volume: db.volume, loop,
     ...(tools.progress.active && { first_time_setup: `${tools.percent()}% downloaded. Requested music starts by itself when this finishes.` }),
     ...(problem && { problem }),
@@ -75,6 +79,21 @@ function getAudio(id, thorough) {
   return item.promise;
 }
 
+/** A song of a long list, known only by name until shortly before it plays. */
+function later(asked, once) {
+  const id = videoId(asked), known = id && [...db.liked, ...db.plays].find((s) => s.id === id);
+  return { uid: randomUUID(), pending: true, once, asked: id ? "" : asked, title: known?.title || asked, channel: known?.channel || "", ...(id && { id }) };
+}
+const looking = new Map(); // uid -> promise
+function ready(song) {
+  if (!song.pending) return Promise.resolve();
+  if (!looking.has(song.uid)) looking.set(song.uid, find(song.id ? songUrl(song.id) : song.asked).then((s) => {
+    if (!s) throw new PlayError("song", "No match on YouTube.");
+    Object.assign(song, s); delete song.pending;
+  }).finally(() => looking.delete(song.uid)));
+  return looking.get(song.uid);
+}
+
 let preparing = false;
 async function prepareNext() {
   if (preparing) return;
@@ -82,7 +101,21 @@ async function prepareNext() {
   try {
     for (let i = 1; i <= AHEAD; i++) {
       const s = queue[pos + i];
-      if (s) await getAudio(s.id, false).catch(() => {});
+      if (!s) break;
+      if (s.pending) {
+        let why = null;
+        try { await ready(s); why = store.isBlocked(db, s) ? "On the never-play list." : null; } catch (e) {
+          if (e.kind !== "song") break; // the internet or YouTube's search; tried again when its turn comes
+          why = e.message;
+        }
+        const at = queue.indexOf(s), twice = s.once && queue.some((x) => x !== s && x.id && x.id === s.id);
+        if (at > pos && (why || twice)) {
+          queue.splice(at, 1);
+          if (why) failures.push({ title: s.title, why });
+          saveSession(); i--; continue;
+        }
+      }
+      await getAudio(s.id, false).catch(() => {});
     }
   } finally { preparing = false; }
 }
@@ -215,6 +248,11 @@ async function playAt(i, { reason = "skipped", from = 0 } = {}) {
   try { await tools.ensure(); } catch (e) { if (mine === gen) { problem = e.message; set("failed"); } return; }
   for (;;) {
     try {
+      if (song.pending) {
+        await ready(song);
+        if (mine !== gen) return;
+        if (store.isBlocked(db, song)) { song.backups = []; throw new PlayError("song", "On the never-play list."); }
+      }
       const ok = await playVideo(song, mine, from);
       if (mine !== gen) return;
       if (ok) { startedAt ||= Date.now(); set("playing"); prepareNext(); return; }
@@ -266,31 +304,53 @@ function lookUp(songs) {
   return { found, missing, all, firstFound };
 }
 
+/** Songs from playlists. Needs yt-dlp, which a first start is still downloading. */
+async function fetchPlaylist(about, count) {
+  const ready = await Promise.race([tools.ensure().then(() => true), sleep(20000)]);
+  if (!ready) throw new Error(`Yit is still downloading its audio tools (${tools.percent()}%). Ask again in a minute.`);
+  try { return await fromPlaylists(about, count); } catch (e) {
+    if (e.kind !== "tool" || !await tools.repair(false)) throw e;
+    return fromPlaylists(about, count);
+  }
+}
+
 let request = 0;
-async function play({ songs = [], when = "now" }) {
+async function play({ songs = [], when = "now", playlist = "", count = 50 }) {
   songs = songs.map((s) => s.trim()).filter(Boolean);
-  if (!songs.length) { // just "play": carry on with the same queue
+  playlist = playlist.trim();
+  if (!playlist) ({ songs, playlist, count } = playlistRequest(songs) || { songs, playlist, count });
+  if (!songs.length && !playlist) { // just "play": carry on with the same queue
     if (!queue[pos]) throw new Error("Nothing is paused or queued. Choose songs and call play with them.");
     return control({ action: "resume" });
   }
   const began = Date.now(), mine = ++request;
   if (tools.intact("mpv") || process.platform !== "win32") mpv.start(db.volume).catch(() => {}); // warm it up while searching
-  const look = lookUp(songs), several = songs.length > 1, left = [];
+  const seenNames = new Set(), long = songs.length > LONG;
+  if (long) songs = songs.filter((s) => { const k = videoId(s) || store.songKey(s) || s; return !seenNames.has(k) && seenNames.add(k); });
+  const look = lookUp(long ? songs.slice(0, FIRST) : songs), several = songs.length > 1 || !!playlist, left = [];
   const keep = (s) => { if (several && store.isBlocked(db, s)) { left.push(s.title); return false; } return true; };
-  const extras = () => ({ ...(look.missing.length && { not_found: look.missing }), ...(left.length && { left_out_disliked: left }) });
+  const rest = long ? songs.slice(FIRST).map((s) => later(s, when === "now")) : [];
+  let from = null;
+  if (playlist) {
+    const got = await fetchPlaylist(playlist, count);
+    from = got.from; rest.push(...got.songs.map((s) => ({ ...s, uid: randomUUID() })));
+    if (mine !== request) return { note: "A newer request replaced this one.", ...status() };
+    songs = [...songs, playlist];
+  }
+  const extras = () => ({ ...(from && { from_playlists: from }), ...(look.missing.length && { not_found: look.missing }), ...(left.length && { left_out_disliked: left }) });
 
   if (when !== "now" && active()) {
     await look.all;
-    const add = look.found.filter(Boolean).filter(keep);
+    const add = [...look.found.filter(Boolean), ...rest].filter(keep);
     if (!add.length) throw new Error(look.missing[0] ? `Couldn't add anything: ${look.missing[0].why}` : "All of those are on the never-play list.");
     queue.splice(when === "next" ? pos + 1 : queue.length, 0, ...add);
     db.asked.push(...songs); store.save(db); saveSession(); prepareNext();
-    return { added: add.map((s) => s.title), ...extras(), ...status() };
+    return { added: add.length > SHOWN ? add.length : add.map((s) => s.title), ...extras(), ...status() };
   }
 
   let head = await look.firstFound;
   if (head && !keep(head)) head = null;
-  if (!head) { await look.all; left.length = 0; head = look.found.filter(Boolean).find(keep); }
+  if (!head) { await look.all; left.length = 0; head = [...look.found.filter(Boolean), ...rest].find(keep); }
   if (!head) throw new Error(look.missing[0] ? `Couldn't find it: ${look.missing[0].why}` : "All of those are on the never-play list.");
   if (mine !== request) return { note: "A newer request replaced this one.", ...status() };
   if (active()) logPlay("replaced"); else startedAt = 0;
@@ -301,7 +361,7 @@ async function play({ songs = [], when = "now" }) {
   if (mine === request && queue[0] === head) {
     left.length = 0;
     const seen = new Set([head.id]);
-    queue.push(...look.found.filter((s) => s && s !== head && !seen.has(s.id) && seen.add(s.id) && keep(s)));
+    queue.push(...look.found.filter((s) => s && s !== head && !seen.has(s.id) && seen.add(s.id) && keep(s)), ...rest.filter((s) => s !== head && !(s.id && seen.has(s.id)) && keep(s)));
     saveSession();
     if (state === "playing") prepareNext();
     else if (state === "failed" && queue[1] && gen === g && !problem?.includes("internet")) playAt(1, { reason: null });
@@ -315,6 +375,7 @@ async function jump(i) { failures = []; playAt(i); const g = gen; await settled(
 
 async function control({ action, value }) {
   if (action.startsWith("stats_")) return stats.turn(action === "stats_on");
+  if (action.startsWith("updates_")) return update.turn(action === "updates_on");
   if (action === "volume") {
     if (typeof value !== "number") throw new Error("volume needs a value from 0 to 100.");
     db.volume = Math.max(0, Math.min(100, Math.round(value))); store.save(db);
@@ -367,6 +428,7 @@ async function rate({ rating, song, artist }) {
     return { blocked_artists: db.blockedArtists, ...(hit && await skipCurrent()) };
   }
   const now = active() ? queue[pos] : null, s = song ? await find(song) : now;
+  if (s?.pending) await ready(s);
   if (!s) throw new Error(song ? "Couldn't find that song." : "Nothing is playing. Say which song.");
   const item = { id: s.id, title: s.title, channel: s.channel, asked: s.asked };
   db.liked = db.liked.filter((x) => x.id !== s.id);
@@ -381,9 +443,13 @@ const skipCurrent = () => (queue[pos + 1] ? jump(pos + 1) : control({ action: "s
 
 const actions = {
   play, control, rate,
-  status: async () => ({ ...status(), ...stats.setting() }),
+  status: async () => ({ ...status(), ...stats.setting(), ...update.setting() }),
   taste: async () => store.taste(db),
-  search: async ({ query }) => ({ results: (await search(query, 6)).map((s) => ({ ...brief(s), length_seconds: s.seconds })) }),
+  search: async ({ query }) => {
+    const found = await search(query, 6);
+    return { results: found.map((s) => ({ ...brief(s), length_seconds: s.seconds })),
+      ...(found.some((s) => s.seconds > 900) && { tip: 'Some of these are hours-long mixes. If the user wants many separate songs, call play with songs: ["playlist 100: top phonk songs"], with their number and kind of music. Yit then queues that many real songs from YouTube playlists, so you need no titles.' }) };
+  },
 };
 
 // ---------- sharing one player between AI apps ----------
@@ -502,6 +568,7 @@ async function check() {
 }
 
 export async function start() {
+  update.watch();
   if (!await own()) await check();
   setInterval(() => check().catch((e) => console.error("yit:", e.message)), 2000).unref();
 }

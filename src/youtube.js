@@ -1,6 +1,9 @@
 // Song lookup by name. Fast path only: if YouTube changes this search, engine.js
 // falls back to yt-dlp's own search, which gets fixed by self-update.
 
+/** The same song often has many uploads, so compare the name, without "(Official Video)". */
+export const songKey = (t) => (t || "").replace(/[([][^)\]]*[)\]]/g, " ").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") || "";
+
 export function videoId(input) {
   let u;
   try { u = new URL(String(input).trim()); } catch { return null; }
@@ -10,6 +13,34 @@ export function videoId(input) {
   else if (host === "youtube.com" || host === "youtube-nocookie.com")
     id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
   return /^[\w-]{11}$/.test(id || "") ? id : null;
+}
+
+/** The id in a link to a YouTube playlist, or null. */
+export function playlistId(input) {
+  let u;
+  try { u = new URL(String(input).trim()); } catch { return null; }
+  if (!/^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)$/.test(u.hostname)) return null;
+  const id = u.searchParams.get("list") || "";
+  return /^[\w-]{10,60}$/.test(id) ? id : null;
+}
+
+/** "playlist 100: top phonk songs" in a list of songs. A chat from before an update keeps the old description
+ *  of play, without its playlist option, but it always has songs. */
+export function playlistRequest(songs) {
+  const hit = songs.map((s) => /^playlist\s*(\d{1,3})?\s*:\s*(\S.*)$/i.exec(s)).find(Boolean);
+  return hit && { playlist: hit[2], count: Math.min(100, Math.max(1, Number(hit[1] || 50))), songs: songs.filter((s) => s !== hit[0]) };
+}
+
+/** Songs worth queueing from several playlists: the first playlist's first, then the others', each song once. */
+export function pick(lists, count) {
+  const out = [], names = new Set();
+  for (const s of lists.flat()) {
+    const name = songKey(s.title);
+    if (!s.seconds || s.seconds < 60 || s.seconds > 900 || names.has(s.id) || (name && names.has(name))) continue; // removed, a short clip, or an hours-long mix
+    names.add(s.id).add(name); out.push(s);
+    if (out.length >= count) break;
+  }
+  return out;
 }
 
 export const songUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -22,7 +53,7 @@ function* renderers(node) {
 
 const seconds = (t) => (t ? t.split(":").reduce((a, n) => a * 60 + Number(n), 0) : 0);
 
-const NOT_THE_SONG = ["cover", "karaoke", "reaction", "remix", "slowed", "reverb", "8d", "sped up", "nightcore",
+const NOT_THE_SONG = ["cover", "karaoke", "reaction", "react", "reacts", "reacting", "first time hearing", "remix", "slowed", "reverb", "8d", "sped up", "nightcore",
   "instrumental", "live", "tutorial", "lesson", "hour", "hours", "jukebox", "trailer", "teaser", "promo", "status", "mashup",
   "performance", "performing", "concert", "audio launch", "unplugged", "bgm", "making of", "dance", "interview"];
 

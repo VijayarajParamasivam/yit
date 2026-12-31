@@ -9,6 +9,8 @@
 
 Set the same version in `package.json`, `manifest.json` and `gemini-extension.json`, then publish a GitHub release tagged `v<version>`. The workflow tests it and attaches `yit.mcpb`. Then run `npm publish` to update npm.
 
+**`npm publish` reaches everyone.** Since 4.3.1, installs from `yit.mcpb` download the newest npm version by themselves within about a day, so try the release's `yit.mcpb` first. A version that can't start is dropped, but one that starts and then misbehaves stays until a newer one is published.
+
 ## The usage counter
 
 `counter/` is a Cloudflare Worker that keeps daily totals and checks the npm and GitHub download counts every hour. Yit sends to the address in `statsUrl` in `package.json`; while that is empty, nothing is counted and nobody is asked.
