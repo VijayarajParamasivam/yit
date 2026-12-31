@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yit: ask Claude, hear music</title>
+<meta name="description" content="Yit plays music on your PC when you ask Claude for it. Play, skip and queue songs from the chat you're already in. Free, for Windows.">
+<meta name="theme-color" content="#b80d26">
+<link rel="canonical" href="https://vijayarajparamasivam.github.io/yit/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vijayarajparamasivam.github.io/yit/">
+<meta property="og:title" content="Don't leave Claude to change a song.">
+<meta property="og:description" content="Yit plays music on your PC when you ask Claude for it. Play, skip and queue songs from the chat you're already in. Free, for Windows.">
+<meta property="og:image" content="https://vijayarajparamasivam.github.io/yit/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Let Claude handle your music too. A chat where someone types play some phonk and Claude answers ok boss.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:Host;src:url(host.woff2) format("woff2");font-weight:300 800;font-display:block}
+:root{--ink:#14181f;--mut:#5b6472;--red:#b80d26;--spring:cubic-bezier(.3,1.4,.5,1);--out:cubic-bezier(.2,.8,.2,1);--mid:60%}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:#aab6c6;color:var(--ink);font:450 16px/1.45 Host,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button,a,input{font:inherit;color:inherit}button{cursor:pointer;border:0}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.stage{position:relative;min-height:100svh;overflow:hidden;transition:background .3s}
+.stage.on{background:#6d0717}
+#gl{position:absolute;inset:0;width:100%;height:100%}
+
+/* music apps in the way */
+#desk{position:absolute;inset:0;z-index:6;pointer-events:none}
+.w{position:absolute;pointer-events:auto;border-radius:16px;background:#fff;box-shadow:0 24px 60px -18px rgba(18,28,48,.55),0 2px 8px rgba(18,28,48,.16);font-size:13px;line-height:1.4;overflow:hidden;transition:transform .42s cubic-bezier(.4,0,.2,1),opacity .34s ease-out}
+.w.gone{transform:translateY(14px) scale(.92);opacity:0;pointer-events:none}
+.w h3{font-size:16px;font-weight:650;letter-spacing:-.01em;line-height:1.25}
+.w p{color:var(--mut)}
+.pad{padding:18px}.row{display:flex;align-items:center;gap:10px}
+.w::after{content:"";position:absolute;right:14px;top:14px;width:12px;height:12px;background:linear-gradient(45deg,transparent 45%,currentColor 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,currentColor 45% 55%,transparent 55%);opacity:.5}
+.k{display:inline-block;padding:8px 15px;border-radius:20px;background:#e9edf2;font-weight:600}.k.d{background:var(--ink);color:#fff}
+.dark{background:#15171c;color:#fff}.dark p{color:#a2a9b5}
+.art{border-radius:9px;aspect-ratio:1;flex:none}
+.line{height:4px;border-radius:2px;background:#dde2ea;overflow:hidden}.line b{display:block;height:100%;background:currentColor}
+.app{display:grid;grid-template-columns:104px 1fr;height:100%}
+.app aside{padding:18px 14px;background:#0f1115;color:#a2a9b5;display:grid;gap:10px;align-content:start}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;padding:0 16px}
+.cur{position:absolute;left:0;top:0;width:30px;z-index:20;pointer-events:none;transform:translate(60vw,96vh);transition:transform .23s cubic-bezier(.4,.1,.3,1);filter:drop-shadow(0 4px 6px rgba(18,28,48,.4))}
+.cur svg{display:block}.cur svg{transition:transform .12s;transform-origin:4px 3px}.cur.hit svg{transform:scale(.82)}.cur.slow{transition:transform .6s cubic-bezier(.45,.05,.2,1)}.cur.off{opacity:0;transition:opacity .4s}
+
+/* first screen: what it says on the left, Claude on the right */
+header{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:20px clamp(20px,6vw,96px);z-index:8;transition:color .4s}
+.on header{color:#fff}header b{font-size:28px;font-weight:700;letter-spacing:-.05em}
+.hero{position:relative;z-index:2;min-height:100svh;max-width:1372px;margin:0 auto;padding:84px clamp(20px,6vw,96px) 48px;display:grid;grid-template:"head chat" auto "act chat" auto/minmax(0,1.18fr) minmax(0,.82fr);column-gap:clamp(36px,5vw,88px);align-content:center}
+.head{grid-area:head;align-self:end;display:grid}.head>*{grid-area:1/1}
+.head p,.head h1{font-weight:600;font-size:clamp(44px,5.9vw,92px);letter-spacing:-.052em;line-height:.98;transition:opacity .45s,transform .7s var(--out)}
+.head span{display:block}
+.head h1{opacity:0;visibility:hidden;transform:translateY(24px)}.on .head h1{opacity:1;visibility:visible;transform:none}.on .head p{opacity:0;visibility:hidden;transform:translateY(-24px)}
+.act{grid-area:act;margin-top:24px}
+.act>p:first-child{font-size:clamp(17px,1.45vw,20px);line-height:1.45;max-width:29em}
+.on .hero{color:#fff}.hero{transition:color .5s}
+.get{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.get a{display:inline-flex;align-items:center;height:56px;padding:0 26px;border-radius:28px;font-weight:650;font-size:17px;text-decoration:none;background:var(--ink);color:#fff;transition:background .4s,color .4s}
+.get a.alt{background:rgba(255,255,255,.6);color:var(--ink)}
+.on .get a{background:#fff;color:#7d0a1b}.on .get a.alt{background:rgba(255,255,255,.16);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset}
+.note{margin-top:16px;font-size:15px}
+.onph{display:none}.phone .onpc{display:none!important}.phone .get.onph{display:flex}.phone p.onph{display:block}
+.get button{height:56px;padding:0 26px;border-radius:28px;font-weight:650;font-size:17px;background:var(--ink);color:#fff;transition:background .4s,color .4s}.on .get button{background:#fff;color:#7d0a1b}
+.inst p.onph{margin:18px 0 0;font-size:17px;max-width:30em}
+
+.chat{grid-area:chat;align-self:center;display:flex;flex-direction:column;height:min(520px,calc(100svh - 150px));min-height:430px;border-radius:26px;background:#fff;color:var(--ink);box-shadow:0 40px 90px -30px rgba(18,28,48,.65),0 2px 10px rgba(18,28,48,.12);overflow:hidden;will-change:transform}
+.name{padding:16px 22px;font-weight:650;font-size:16px;border-bottom:1px solid #e6eaf0}
+.log{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:16px 22px;font-size:17px;line-height:1.4;mask-image:linear-gradient(transparent,#000 44px)}
+.log>*{flex:none}
+.me{align-self:flex-end;max-width:84%;padding:9px 16px;border-radius:20px 20px 6px 20px;background:var(--ink);color:#fff}
+.it{max-width:92%}
+.new{animation:pop .28s var(--out) both}@keyframes pop{from{transform:translateY(12px);opacity:0}}
+.track{margin:0 14px 12px;display:grid;grid-template-columns:52px 1fr auto;gap:4px 14px;align-items:center;padding:12px;border-radius:18px;background:#14181f;color:#fff}
+.track .cov{width:52px;height:52px;border-radius:12px;background:radial-gradient(circle at 50% 118%,#0b1a24 0 46%,transparent 47%),radial-gradient(circle at 50% 62%,#ffd2a8 0 24%,transparent 25%),linear-gradient(#e2283c,#5a0a18)}
+.track b{display:block;font-size:17px;letter-spacing:-.01em;line-height:1.2}.track small{font-size:14px;color:#b4bcc9}
+.bars{grid-column:1/-1;display:flex;align-items:flex-end;gap:3px;height:52px;margin-top:8px}
+.bars i{flex:1;height:100%;border-radius:3px;background:#ff4358;transform:scaleY(.04);transform-origin:bottom}
+.snd{height:40px;padding:0 16px;border-radius:20px;background:#fff;color:var(--ink);font-weight:650;font-size:15px;white-space:nowrap}
+.chips{display:none;gap:7px;padding:0 22px 12px}.on .chips{display:flex}
+.chips button{padding:7px 14px;border-radius:18px;background:#e9edf2;font-size:15px;font-weight:550}.chips button:hover{background:#dbe1e9}
+.ask{display:flex;align-items:center;margin:0 14px 14px;height:54px;padding:0 6px 0 18px;border-radius:27px;box-shadow:0 0 0 1.5px #cbd3de inset;font-size:17px}
+.ask input{flex:1;min-width:0;height:100%;border:0;background:none;outline:0}.ask input::placeholder{color:#626c7b}
+.ask:focus-within{box-shadow:0 0 0 2px var(--ink) inset}
+.send{width:42px;height:42px;border-radius:50%;background:var(--ink);display:grid;place-items:center;transition:background .4s,transform .15s}.send.hit{transform:scale(.88)}.on .send{background:var(--red)}.send svg{width:18px}
+
+/* still playing while you read */
+.now{position:fixed;right:20px;bottom:20px;z-index:30;display:flex;align-items:center;gap:12px;height:52px;padding:0 7px 0 18px;border-radius:26px;background:#14181f;color:#fff;font-size:15px;font-weight:600;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 16px 36px -12px rgba(0,0,0,.6);opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .25s,transform .3s var(--out),visibility .25s}
+.now.up{opacity:1;visibility:visible;transform:none}.now .bars{height:20px;width:30px;margin:0;gap:2px}.now .snd{height:38px}
+
+/* below the first screen */
+section.s{padding:clamp(72px,8vw,132px) clamp(20px,6vw,96px);position:relative}
+.in{max-width:1180px;margin:0 auto}
+h2{text-wrap:balance;font-weight:600;font-size:clamp(42px,5.6vw,88px);letter-spacing:-.05em;line-height:.98}
+.big{font-size:clamp(18px,1.6vw,22px);line-height:1.45;max-width:31em}
+.bub{width:fit-content;max-width:100%;padding:12px 20px;border-radius:24px;font-size:clamp(17px,1.5vw,20px);line-height:1.3}
+.how{background:#eef1f5}
+.flow{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1.05fr 1.15fr;gap:clamp(28px,4vw,64px);margin-top:clamp(32px,3vw,56px)}
+.flow li{display:flex;flex-direction:column}.flow .pic{height:216px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.flow h3{font-size:25px;font-weight:650;letter-spacing:-.03em;margin:20px 0 6px}.flow p{color:var(--mut);font-size:17px}
+.pick{display:flex;align-items:center;gap:14px;font-size:17px;font-weight:550}
+.keys{display:flex;gap:10px}.keys i{width:74px;height:62px;border-radius:14px;background:#fff;box-shadow:0 5px 0 #c9d1dc,0 14px 24px -10px rgba(18,28,48,.35);display:grid;place-items:center}
+.keys svg{width:24px;fill:var(--ink)}
+.many{background:var(--ink);color:#fff;overflow:hidden}
+.many .in{display:grid;grid-template-columns:1fr 1fr;gap:clamp(36px,5vw,84px);align-items:center}
+.many .big{color:#b4bcc9;margin-top:22px}.many .bub{background:#fff;color:var(--ink);margin-top:32px}
+.wall{width:100%;max-width:max(320px,72svh);justify-self:end;display:grid;grid-template-columns:repeat(10,1fr);gap:clamp(4px,.6vw,9px)}
+.wall div{aspect-ratio:1;border-radius:18%;transform:scale(.4);opacity:0;transition:transform .4s var(--spring),opacity .2s}.wall.go div{transform:none;opacity:1}
+.count{font-variant-numeric:tabular-nums}
+.dj{background:#d5dce5}
+.dj .in{display:grid;grid-template-columns:1fr 1fr;gap:clamp(36px,6vw,100px);align-items:center}
+.dj .big{margin-top:22px;color:#3d4756}
+.talk{display:flex;flex-direction:column;gap:9px}.talk .bub{opacity:0;transform:translateY(14px) scale(.94);transition:opacity .3s,transform .5s var(--spring)}.talk .bub.in2{opacity:1;transform:none}
+.talk .me{align-self:flex-end;background:var(--ink);color:#fff}.talk .me:not(:first-child){margin-top:12px}.talk .bub:not(.me){background:#fff}
+.inst{background:#a80b22;color:#fff}
+.tabs{display:inline-flex;margin-top:34px;padding:5px;border-radius:32px;background:rgba(0,0,0,.24)}
+.tabs button{height:50px;padding:0 26px;border-radius:26px;background:none;font-size:18px;font-weight:600;transition:background .25s}.tabs [aria-selected=true]{background:#fff;color:#7d0a1b}
+.steps{list-style:none;padding:0;margin-top:44px;counter-reset:n;max-width:860px}.steps[hidden]{display:none}
+.steps li{counter-increment:n;display:grid;grid-template-columns:64px 1fr;padding:26px 0;border-top:1px solid rgba(255,255,255,.28);font-size:18px}
+.steps li::before{content:counter(n);font-size:40px;font-weight:600;letter-spacing:-.05em;line-height:1}
+.steps h3{font-size:24px;font-weight:650;letter-spacing:-.03em;line-height:1.25;margin-bottom:5px}
+.steps a.go,.copy button{display:inline-flex;align-items:center;height:50px;padding:0 24px;border-radius:25px;background:#fff;color:#7d0a1b;font-weight:650;text-decoration:none;margin-top:12px}
+.copy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}.copy code{padding:13px 18px;border-radius:14px;background:rgba(0,0,0,.28);font:15px/1.5 Consolas,ui-monospace,monospace;overflow-wrap:anywhere}.copy button{margin:0}
+footer{background:var(--ink);color:#b4bcc9;padding:44px clamp(20px,6vw,96px) 52px;font-size:15px}
+footer .in{display:grid;grid-template-columns:1fr auto;gap:28px}footer p{max-width:46em}footer p+p{margin-top:8px}footer nav{display:flex;gap:22px}footer a{color:#fff}
+@media(max-width:860px){
+ .hero{grid-template:"head" auto "chat" auto "act" auto/minmax(0,1fr);padding:76px 18px 32px;align-content:start}
+ .head p,.head h1{font-size:clamp(38px,11.2vw,64px)}.chat{margin-top:20px;height:420px;min-height:0;width:100%;max-width:520px;justify-self:center}
+ .act{margin-top:22px}.act>p:first-child{font-size:16px}.get{margin-top:18px;gap:9px}.get a,.get button{width:100%;justify-content:center;height:52px}.note{text-align:center;margin-top:12px}
+ #desk{inset:96px 0 0}.w.pc{display:none}.bars{height:40px}.log{font-size:16px;padding:12px 16px}.chips{padding:0 16px 10px}.name{padding:12px 18px}
+}
+@media(max-width:760px){
+ .flow,.many .in,.dj .in,footer .in{grid-template-columns:1fr}.flow .pic{height:auto;min-height:0}.flow li+li{padding-top:6px}
+ .tabs button{padding:0 17px;font-size:16px}.steps li{grid-template-columns:42px 1fr}.steps li::before{font-size:30px}
+ .now{right:12px;bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}.cur{display:none}}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <header><b>Yit</b><a href="https://github.com/VijayarajParamasivam/yit">GitHub</a></header>
+  <div class="hero">
+    <div class="head"><p>Don't leave Claude to change a song.</p><h1>Let Claude handle your music too.</h1></div>
+    <div class="act"><p>Yit plays music on your PC when you ask Claude for it. Play, skip and queue songs from the chat you're already working in.</p>
+      <div class="get onpc"><a href="#install" data-tab="desk">Get it for Claude Desktop</a><a class="alt" href="#install" data-tab="code">Get it for Claude Code</a></div>
+      <div class="get onph"><button type="button" id="share">Send it to your PC</button><a class="alt" href="#install">See the steps</a></div>
+      <p class="note onpc">Free and open source, for Windows 10 and 11</p><p class="note onph">Yit runs on a Windows 10 or 11 PC, so open this page there to install it.</p></div>
+    <form class="chat" id="chat" aria-label="Demo chat">
+      <div class="name">Claude</div>
+      <div class="log" id="log" aria-live="polite"><p class="me">fix the login page</p><p class="it">On it. I'm going through the login code now.</p></div>
+      <div class="chips"><button type="button">louder</button><button type="button">skip</button><button type="button">pause</button></div>
+      <div class="ask"><input id="say" aria-label="Message Claude" placeholder="Message Claude" autocomplete="off"><button class="send" aria-label="Send"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16.5V3.5M4.5 9 10 3.5 15.5 9"/></svg></button></div>
+    </form>
+  </div>
+  <div id="desk" aria-hidden="true"></div>
+  <div class="cur" id="cur" aria-hidden="true"><svg viewBox="0 0 30 34"><path d="M4 3v24l6.3-5.6 4.2 9.4 4.7-2.1-4.2-9.2 8.6-.7z" fill="#14181f" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg></div>
+</main>
+<div class="now" id="now"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>KADAL</span><button class="snd" type="button">Turn on sound</button></div>
+
+<section class="s how"><div class="in">
+  <h2>You ask. Claude picks.<br>Yit plays.</h2>
+  <ol class="flow">
+    <li><div class="pic"><p class="bub" style="background:var(--ink);color:#fff">something for a late night, half Tamil half English</p></div><h3>Say it like you'd tell a friend</h3><p>A song, an artist, a mood. In the chat you already have open.</p></li>
+    <li><div class="pic" id="picks"></div><h3>Claude picks the songs</h3><p>It knows music, and it knows what you've loved and skipped before.</p></li>
+    <li><div class="pic"><div class="keys"><i><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></i></div></div><h3>Yit plays it in the background</h3><p>No window. Your keyboard and earbud buttons still pause and skip.</p></li>
+  </ol>
+</div></section>
+
+<section class="s many"><div class="in">
+  <div><h2><span class="count" id="count">100</span> songs.<br>One prompt.</h2>
+    <p class="big">Claude knows your taste. Let it pick the next 100.</p>
+    <p class="bub">queue 100 songs I'd love</p></div>
+  <div class="wall" id="wall" aria-hidden="true"></div>
+</div></section>
+
+<section class="s dj"><div class="in">
+  <div><h2>Make Claude your personal DJ.</h2>
+    <p class="big">Your playlist finally has a brain. Tell it what you love and what you can't stand. Yit remembers, so the next pick is better than the last.</p></div>
+  <div class="talk" id="talk"><p class="bub me">love this one</p><p class="bub">saved. more like it coming up.</p><p class="bub me">never play this artist again</p><p class="bub">done. you won't hear them again.</p><p class="bub me">I'm on a call, quieter</p><p class="bub">turned it down.</p><p class="bub me">ok now surprise me</p><p class="bub">you'll like this one, boss.</p></div>
+</div></section>
+
+<section class="s inst" id="install"><div class="in">
+  <h2>Three steps, then just ask.</h2>
+  <p class="onph">Do these on your Windows PC. Yit can't run on a phone.</p>
+  <div class="tabs" role="tablist" aria-label="Where you use Claude"><button type="button" role="tab" id="t-desk" aria-controls="p-desk" aria-selected="true">Claude Desktop</button><button type="button" role="tab" id="t-code" aria-controls="p-code" aria-selected="false" tabindex="-1">Claude Code</button></div>
+  <ol class="steps" id="p-desk" role="tabpanel" aria-labelledby="t-desk">
+    <li><div><h3>Download Yit</h3><p>One small file for Windows 10 or 11, on an Intel or AMD PC.</p><a class="go onpc" href="https://github.com/VijayarajParamasivam/yit/releases/latest/download/yit.mcpb">Download yit.mcpb</a></div></li>
+    <li><div><h3>Add it to Claude</h3><p>In Claude, open Settings, then Desktop app. Press Manage next to Extensions, then Advanced settings, then Install Extension, and choose the file.</p></div></li>
+    <li><div><h3>Open a new chat and say "play Shape of You"</h3><p>The first time, Yit downloads its audio tools, about 135 MB. After that, a song takes about 10 seconds to start.</p></div></li>
+  </ol>
+  <ol class="steps" id="p-code" role="tabpanel" aria-labelledby="t-code" hidden>
+    <li><div><h3>Have Node.js 18 or newer</h3><p>If you don't, get it from <a href="https://nodejs.org">nodejs.org</a>. You also need Windows 10 or 11, on an Intel or AMD PC.</p></div></li>
+    <li><div><h3>Run this once in a terminal</h3><div class="copy"><code id="cmd">claude mcp add yit -s user -- npx -y yit-mcp</code><button type="button" id="copy">Copy</button></div></div></li>
+    <li><div><h3>Start a new session and say "play Shape of You"</h3><p>The first time, Yit downloads its audio tools, about 135 MB. After that, a song takes about 10 seconds to start.</p></div></li>
+  </ol>
+</div></section>
+
+<footer><div class="in"><div><p>Yit is free and open source. It isn't made by Anthropic.</p><p>Songs play from YouTube, whose terms don't allow this kind of playback, so using it is your own choice.</p><p>Yit counts total minutes listened, anonymously, and never your songs or searches. You can switch that off by asking.</p></div>
+  <nav><a href="https://github.com/VijayarajParamasivam/yit">GitHub</a><a href="https://github.com/VijayarajParamasivam/yit/blob/master/PRIVACY.md">Privacy</a></nav></div></footer>
+<script>
+const $ = (s) => document.querySelector(s), stage = $("#stage"), desk = $("#desk"), calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.documentElement.classList.add("phone");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const ART = ["radial-gradient(circle at 70% 30%,#ffd9a0 0 22%,#e8623a 23% 60%,#7a1f2b 61%)", "linear-gradient(160deg,#0d3b66 45%,#f4d35e 45% 60%,#ee964b 60%)", "radial-gradient(circle at 50% 110%,#f6f7f9 0 35%,#4f9d8a 36% 62%,#1d4b45 63%)", "conic-gradient(from 40deg at 40% 60%,#f2b5c7,#8c2f5b 30%,#2b1330 60%,#f2b5c7)", "linear-gradient(90deg,#20242c 33%,#d64545 33% 66%,#f0ece4 66%)", "radial-gradient(circle at 30% 70%,#1c2f6b 0 40%,#7fb3e6 41% 58%,#dcebf8 59%)", "linear-gradient(20deg,#38302a 50%,#c9a26b 50% 72%,#efe3cd 72%)", "radial-gradient(ellipse at 50% 50%,#e9f0d8 0 20%,#6c8f3c 21% 55%,#27391a 56%)"];
+const art = (i, w) => `<div class="art" style="background:${ART[i % 8]};${w ? `width:${w}px` : ""}"></div>`;
+// left %, top %, width, computers only, style, content
+const W = [
+ [54, 6, 480, 1, "dark", `<div class="app" style="height:270px"><aside><b style="color:#fff">StreamBox</b><span>Home</span><span>Discover</span><span>Podcasts</span><span>Audiobooks</span></aside><div><h3 style="padding:18px 16px 12px">Picked for someone like you</h3><div class="grid">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => art(i)).join("")}</div></div></div>`],
+ [72, 14, 330, 0, "", `<div class="pad"><h3>Are you still listening?</h3><p style="margin:5px 0 14px">We paused your music to ask.</p><span class="k d">Yes</span> <span class="k">Yes, sorry</span></div>`],
+ [62, 40, 330, 0, "", `<div class="pad"><h3>You're out of skips</h3><p style="margin:5px 0 14px">Go Premium to skip this song.</p><span class="k d">Upgrade</span> <span class="k">Watch 3 ads</span></div>`],
+ [74, 63, 310, 0, "", `<div class="pad"><h3>We value your privacy</h3><p style="margin:5px 0 14px">So do our 1,204 partners.</p><span class="k d">Accept all</span> <span class="k">Options</span></div>`],
+ [53, 74, 290, 1, "dark", `<div class="pad"><div class="row">${art(3, 54)}<div><h3>Untitled mix 14</h3><p>Buffering</p></div></div><div class="line" style="margin-top:14px;background:#333843"><b style="width:38%"></b></div></div>`],
+ [81, 34, 250, 1, "", `<div class="pad"><h3 style="margin-bottom:12px">Up next</h3>${["The same song", "The same song (sped up)"].map((t, i) => `<div class="row" style="margin-top:9px">${art(i + 5, 34)}<span>${t}</span></div>`).join("")}</div>`],
+];
+const wins = W.map(([x, y, w, pc, c, html], i) => {
+  const e = document.createElement("div"); e.className = `w ${c}${pc ? " pc" : ""}`; e.style.cssText = `left:min(${x}%,calc(100% - ${w}px - 12px));top:${y}%;width:min(${w}px,calc(100% - 24px));z-index:${i + 1}`; e.innerHTML = html; desk.append(e); return e;
+});
+
+// KADAL, final drop: 16 bars at 150 BPM. LEVELS holds how loud 6 bands of the real song are, 30 times a second.
+const LEVELS = "796322763222732211421211422211101111211111001111000110112212112221123221686322763112732111521110311111211110332211321111332111321122210011100111686322863101731000521000321000211100575222642111621110310001310000100000000001000000000000000000000000000000000000000000000000000000000000000000796322763211732211421110421110111110211111111110011000112222022221022222796323863112732111421110311111201110322222321111321000321011211100111111796322873111742100532111321111211111575222541111621111321112310111100111696333863112732211664211642111631000321111211100111100011111000000000000796322873111742211521100321100321100222111122111111110122222122211122211696323863112731111532110322211222111443211331111331111322222221111111111796322862101731000421000310000211110575222652111632111421111211100222111686322873112731111774211642111631000421000210000100000000012000000000000796322762111731000420000420000100100211001111100000111001112000111000011796322862101731000420000310000200000322111321111322111321122210111110111686322873111742100521000321110212111575322653111632111322111321110111111696323763112731111663111642111631110321111211111112111000112000110001111686322762111731000421000321000210110111001000000000000002222001221011211796322762112731000421000310000200000332111222111332111221112111110111111686322763111731100520000310000210000575222752111520000321011321000221111796323863112731111663212641111620001310011200000000111000112000000000000796322763111732211422110421110111110211111000110000000001111001211001211796323863112731101421110311110211110432211331111321111221222210111100111796322873111742100531100321000210010575222652111631111321111311100100100696322863111731101663111641111631110421111211111112111001112000110001110686322862111731000421000421000211110110001100000110000122332012221001111796323862112731001421000310100210000221111342211332111331112221000111111796322762111731110520000310000210000464222652111520000321111321111211111796323863112731111663111641001631000310001200000000000000001000000000000796322873111731000520000310000211100100001000000000000001222001111001111696323762112731011421111311110200111332221333221333321232212112211111110696322874111742110421100321100211000575212652111631000421111211110211110696323863112731001663111631011631100321111211111111111000112000000000000796322763111742211421110421110111110211111112111111100123222123211123211796322763112731101532110321110211110432211332111432111332222210111110111796322862101731000421000310000200000575222642111632111321111311110111111696323863112731111663211642111621000411001210000100000001111001100000000686322762001730000420000410000100000200000000000000000000001000000000000796322762001620000420000310000200000320000320000310000210001100000100000685211763101631000421000210000100000453211531001520000210000210000100000357777543333532211358988445443522211259999258998147876159999269999158988899888998644977543765432378643355321244321123211011211579999257765134443123333112222111111001110012211000000899766999754986432777532366422234321223211123211112111112111011110011100679999257765146543123322112211000100878889988654976433766433145432324321123211122111011110137888148888158887899899998644998543765432367432344321234221112111122211578888257655135433123333112222111111101111011100000000889888999644977543777432245432345321234322122211112111111111011111000000889888987554976533777532267532334321233222123222112211147887135443112322147999147888136665149999259999258988889888899765998543667533367532345322245322123211012111578889256654135543133222123322101111011110011211000000989877986543977533666432246432344321122221111111100110001111000110000110579999367665246543013322112221001110799888988654976432677432366432355321123221133211011110158888137999147776889899998654976532777532256432344322112221134321022211678899357765135433134332112222112211012111012211001110899878998544977543566432255322233221234322133322111111011111112211001100899888987544964322666422256432344322244222123222112221148998135544123332148999147887136665148999149999158988899989889765966543776532267432344321234322124322023221579999367654145432123333112222101111001110001211000000999777987544987432666432266322233211223211112111101111111110000000011110579999258876135543013332011211000110888788988543988543776432378533334321234321123211123211148988148988136766799888888654999643788532244322334321234321123221123211679888357655135432134433112222100111000000000000000000889888997543976433667532245322334321248887134443123322137999124554013322148999135544023332148999135554013332159999148999158876259999148999258877269999148999259988269999159999269999", LOOP = 25.6, FPS = 30;
+let playing = false, spot = 0, since = 0, heat = 0, flow = 0, before = 0, hit = 0;
+let ctx = null, gain = null, node = null, song = null, vol = .7, sound = false;
+const pos = () => (playing ? (spot + (ctx && node ? ctx.currentTime : performance.now() / 1000) - since) : spot) % LOOP;
+const level = (f, b) => +LEVELS[((f % 768) * 6) + b];
+const file = fetch("kadal.mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).catch(() => null);
+const cutNode = () => { if (node) { node.onended = null; node.stop(); node = null; } };
+function startNode() { cutNode(); node = ctx.createBufferSource(); node.buffer = song; node.loop = true; node.loopEnd = Math.min(LOOP, song.duration); node.connect(gain); node.start(0, spot); since = ctx.currentTime; }
+let want = true;   // sound is on by default; only the Mute button turns this off
+async function soundOn() {
+  want = true;
+  try {
+    if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain(); gain.connect(ctx.destination); }
+    gain.gain.value = vol;
+    await Promise.race([ctx.resume(), wait(300)]);
+    if (ctx.state !== "running" || !want) return;   // the browser wants a click first; the listener below catches it
+    sound = true; label();
+    if (!song) { const f = await file; if (!f) throw 0; song = await ctx.decodeAudioData(f.slice(0)); }
+    if (sound && playing && !node) { spot = pos(); startNode(); }
+  } catch { sound = false; } finally { label(); }
+}
+for (const t of ["pointerdown", "pointerup", "keydown"]) document.addEventListener(t, (e) => { if (want && !sound && !e.target.closest?.(".snd")) soundOn(); }, true);
+function soundOff() { spot = pos(); want = sound = false; cutNode(); since = performance.now() / 1000; label(); }
+function play() { if (playing) return; playing = true; since = performance.now() / 1000; if (sound && song) startNode(); label(); }
+function pause() { spot = pos(); playing = false; cutNode(); label(); }
+const label = () => { document.querySelectorAll(".snd").forEach((b) => { b.textContent = !playing ? "Resume" : sound ? "Mute" : "Turn on sound"; }); document.title = playing ? "Playing: KADAL by KAVADA" : "Yit: ask Claude for a song"; };
+document.addEventListener("click", (e) => { if (!e.target.closest(".snd")) return; if (!playing) { play(); if (want && !sound) soundOn(); } else sound ? soundOff() : soundOn(); });
+
+const gl = $("#gl").getContext("webgl", { antialias: false, alpha: false }); let paint = () => {};
+if (gl) {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;uniform vec2 r;uniform float t,h,b;
+  float f(vec2 p){for(int i=1;i<5;i++){float k=float(i);p.x+=.62/k*sin(k*1.25*p.y+t*.6+k*1.3);p.y+=.55/k*cos(k*1.4*p.x+t*.45+k*.7);}return .5+.5*sin(p.x*1.35+p.y*1.1);}
+  void main(){vec2 u=(gl_FragCoord.xy-.5*r)/min(r.x,r.y);vec2 p=u*(1.55-.09*b);float e=.012,z=f(p);
+  vec3 n=normalize(vec3((z-f(p+vec2(e,0.)))/e,(z-f(p+vec2(0.,e)))/e,1.5));
+  float l=clamp(dot(n,normalize(vec3(-.45,.65,.75))),0.,1.),s=pow(clamp(dot(n,normalize(vec3(-.2,.5,1.))),0.,1.),26.);
+  vec3 cool=mix(vec3(.43,.51,.62),vec3(.80,.85,.90),l)+s*.2;
+  vec3 hot=mix(vec3(.13,.0,.02),vec3(.80,.045,.13),l*(.86+.3*b))+vec3(1.,.42,.36)*s*(.16+.22*b);
+  hot*=.62+.5*smoothstep(.0,1.,length(u*vec2(.7,1.15)));
+  gl_FragColor=vec4(mix(cool,hot,h),1.);}`));
+  gl.linkProgram(p); gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "a"); gl.vertexAttribPointer(gl.getAttribLocation(p, "a"), 2, gl.FLOAT, false, 0, 0);
+  const u = (n) => gl.getUniformLocation(p, n), ur = u("r"), ut = u("t"), uh = u("h"), ub = u("b"), c = gl.canvas;
+  const size = () => { c.width = Math.round(c.clientWidth * .66); c.height = Math.round(c.clientHeight * .66); gl.viewport(0, 0, c.width, c.height); }; size(); addEventListener("resize", () => { size(); if (calm) paint(0); });
+  paint = (b) => { gl.uniform2f(ur, c.width, c.height); gl.uniform1f(ut, flow + 4); gl.uniform1f(uh, heat); gl.uniform1f(ub, b); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+}
+let bars = [...document.querySelectorAll("#now .bars i")].map((e, i) => [e, i + .3]);
+function draw(t) {
+  const dt = Math.min(.05, (t - before) / 1000); before = t; const on = stage.classList.contains("on");
+  heat += ((on ? 1 : 0) - heat) * Math.min(1, dt * 4.5);
+  const f = Math.floor(pos() * FPS), kick = playing ? level(f, 0) / 9 : 0;
+  hit = Math.max(kick, hit - dt * 5);
+  flow += dt * (playing ? .3 + hit * 1.5 : on ? .06 : .3);
+  if (near) { paint(hit); $("#chat").style.transform = playing ? `scale(${1 + hit * .014})` : ""; }
+  for (const o of bars) { const x = o[1], b = Math.min(4, Math.floor(x)), m = x - b, v = playing ? (level(f, b) * (1 - m) + level(f, b + 1) * m) / 9 * (.86 + .14 * Math.sin(x * 9 + f)) + .1 + .07 * Math.sin(x * 5 + t / 130) : .05; o[2] = Math.max(v, (o[2] || 0) - dt * 1.9); o[0].style.transform = `scaleY(${Math.min(1, o[2])})`; }
+  if (!calm) requestAnimationFrame(draw);
+}
+let near = true; new IntersectionObserver((e) => { near = e[0].isIntersecting; $("#now").classList.toggle("up", !near && stage.classList.contains("on")); }, { threshold: .12 }).observe(stage);
+requestAnimationFrame(draw);
+
+const log = $("#log"), put = (e) => { e.classList.add("new"); log.append(e); return e; };
+const say = (text, me) => { const p = document.createElement("p"); p.className = me ? "me" : "it"; p.textContent = text; return put(p); };
+function track() {
+  const d = document.createElement("div"); d.className = "track";
+  d.innerHTML = `<div class="cov"></div><div><b>KADAL</b><small>KAVADA</small></div><button class="snd" type="button">Turn on sound</button><div class="bars" aria-hidden="true">${"<i></i>".repeat(28)}</div>`;
+  d.classList.add("new"); $(".chips").before(d); bars = bars.concat([...d.querySelectorAll(".bars i")].map((e, i) => [e, Math.abs(i - 13.5) / 13.5 * 5]));
+}
+const cur = $("#cur"), shown = () => wins.filter((w) => !w.classList.contains("gone") && getComputedStyle(w).display !== "none"), shut = (w) => w.classList.add("gone");
+const move = (x, y) => { cur.style.transform = `translate(${x}px,${y}px)`; };
+const LINE = "play some phonk";
+let taken = false, busy = false;   // taken: the visitor did something themselves
+async function story() {
+  await wait(1200);
+  // closing: quick, each window still fading while the cursor glides to the next
+  for (const i of [1, 5, 2, 3, 4, 0]) {
+    if (taken) return; const w = wins[i]; if (!shown().includes(w)) continue;
+    const r = w.getBoundingClientRect(), o = stage.getBoundingClientRect(); move(r.right - o.left - 24, r.top - o.top + 16); await wait(225); if (taken) return; shut(w); await wait(35);
+  }
+  // typing and sending: the pace of a real person
+  await wait(450); if (taken) return; cur.classList.add("slow");
+  const c = $(".ask").getBoundingClientRect(), o = stage.getBoundingClientRect(); move(c.left - o.left + 80, c.top - o.top + 26); await wait(950);
+  for (let i = 1; i <= LINE.length; i++) { if (taken) return; $("#say").value = LINE.slice(0, i); await wait(LINE[i] === " " ? 150 : 65 + Math.random() * 60); }
+  await wait(350); if (taken) return; move(c.right - o.left - 28, c.top - o.top + 26); await wait(800); if (taken) return;
+  cur.classList.add("hit"); $(".send").classList.add("hit"); await wait(150); cur.classList.remove("hit"); $(".send").classList.remove("hit"); if (!taken) send(LINE);
+}
+async function first() {
+  if (busy) return; busy = taken = true; cur.classList.add("off"); wins.forEach(shut);
+  await wait(850); say("ok boss."); await wait(750);
+  track(); stage.classList.add("on"); play(); if (calm) { heat = 1; paint(0); } busy = false;
+  await wait(4200); say("Login page is fixed too.");
+}
+function answer(q) {
+  const s = q.toLowerCase();
+  if (/pause|stop|quiet|mute/.test(s)) { pause(); return "Paused."; }
+  if (/resume|continue|unpause/.test(s) || s === "play") { play(); return "Back on."; }
+  if (/loud|volume|bass/.test(s)) { play(); vol = Math.min(1, vol + .15); if (gain) gain.gain.value = vol; return "Louder."; }
+  if (/skip|next/.test(s)) return "This page only has the one song. Yit can skip to any song you like.";
+  if (/phonk|kadal|kavada/.test(s)) { play(); return "It's playing, boss."; }
+  return "Install Yit and I'll do that for real. This page only has the one song.";
+}
+function send(q) { if (!q || busy) return; $("#say").value = ""; say(q, true); if (!stage.classList.contains("on")) return void first(); setTimeout(() => say(answer(q)), 500); }
+$("#chat").onsubmit = (e) => { e.preventDefault(); const on = stage.classList.contains("on"), q = $("#say").value.trim() || (on ? "" : LINE); if (!sound && q && /loud/i.test(q)) soundOn(); send(q); };
+$(".chips").onclick = (e) => { if (e.target.tagName === "BUTTON") { if (e.target.textContent === "louder" && !sound) soundOn(); send(e.target.textContent); } };
+$("#say").addEventListener("focus", () => { if (!stage.classList.contains("on") && !taken) { taken = true; cur.classList.add("off"); wins.forEach(shut); $("#say").value = ""; } });
+desk.onclick = (e) => { const w = e.target.closest(".w"); if (w) shut(w); };
+
+$("#picks").innerHTML = [["Nightcall", "Kavinsky", 3], ["Munbe Vaa", "A.R. Rahman", 6], ["Blinding Lights", "The Weeknd", 0]].map(([t, a, i]) => `<div class="pick">${art(i, 52)}<span>${t}<br><span style="color:var(--mut);font-weight:450">${a}</span></span></div>`).join("");
+$("#wall").innerHTML = Array.from({ length: 100 }, (_, i) => `<div style="background:${ART[(i * 5 + (i / 10 | 0) * 3) % 8]};filter:hue-rotate(${(i * 47) % 360}deg);transition-delay:${i * 14}ms"></div>`).join("");
+const seen = (el, run) => { const o = new IntersectionObserver((e) => { if (e[0].isIntersecting) { o.disconnect(); run(); } }, { threshold: .35 }); o.observe(el); };
+seen($("#wall"), () => { $("#wall").classList.add("go"); if (calm) return; const t0 = performance.now(); (function up() { const n = Math.min(100, Math.round((performance.now() - t0) / 14)); $("#count").textContent = n; if (n < 100) setTimeout(up, 40); })(); });
+seen($("#talk"), async () => { for (const p of $("#talk").children) { p.classList.add("in2"); if (!calm) await wait(p.className.includes("me") ? 420 : 760); } });
+
+const tab = (k) => { for (const t of ["desk", "code"]) { const on = t === k; $("#t-" + t).setAttribute("aria-selected", on); $("#t-" + t).tabIndex = on ? 0 : -1; $("#p-" + t).hidden = !on; } };
+$("#t-desk").onclick = () => tab("desk"); $("#t-code").onclick = () => tab("code");
+$(".tabs").onkeydown = (e) => { if (/Arrow(Left|Right)/.test(e.key)) { const k = $("#p-desk").hidden ? "desk" : "code"; tab(k); $("#t-" + k).focus(); } };
+document.querySelectorAll("[data-tab]").forEach((a) => a.addEventListener("click", () => tab(a.dataset.tab)));
+$("#share").onclick = async () => {
+  const b = $("#share"), url = document.querySelector("link[rel=canonical]").href;
+  try { if (navigator.share) return void await navigator.share({ title: "Yit: ask Claude, hear music", url }); await navigator.clipboard.writeText(url); b.textContent = "Link copied"; }
+  catch (e) { if (e.name === "AbortError") return; b.textContent = url.replace("https://", ""); }
+  setTimeout(() => { b.textContent = "Send it to your PC"; }, 4000);
+};
+$("#copy").onclick = async () => { try { await navigator.clipboard.writeText($("#cmd").textContent); $("#copy").textContent = "Copied"; } catch { getSelection().selectAllChildren($("#cmd")); $("#copy").textContent = "Press Ctrl+C"; } setTimeout(() => { $("#copy").textContent = "Copy"; }, 2500); };
+label(); if (calm) { wins.forEach(shut); cur.classList.add("off"); $("#say").value = LINE; } else story(); soundOn();
+</script>
+</body>
+</html>
