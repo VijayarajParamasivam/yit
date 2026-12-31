@@ -16,8 +16,11 @@ Yit runs on your computer, so it doesn't work on the Claude website or in the ph
 ## Install in Claude Desktop
 
 1. Download [yit.mcpb](https://github.com/VijayarajParamasivam/yit/releases/latest/download/yit.mcpb).
-2. Double-click it and press **Install**.
-3. If nothing opens, go to **Settings > Desktop app** in Claude, press **Manage** next to Extensions (in older versions, **Settings > Extensions**), then **Advanced settings > Install Extension…** and choose the file.
+2. In Claude, open **Settings > Desktop app** and press **Manage** next to Extensions. In older versions, open **Settings > Extensions**.
+3. Click **Advanced settings**, then **Install Extension…**, and choose the file you downloaded.
+4. Press **Install**.
+
+On some PCs you can also just double-click the file. You only install Yit once: after that, it updates itself.
 
 ## Play your first song
 
