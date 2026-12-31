@@ -10,7 +10,7 @@ import * as stats from "./stats.js";
 import * as store from "./store.js";
 import * as tools from "./tools.js";
 import * as update from "./update.js";
-import { songUrl, videoId } from "./youtube.js";
+import { playlistRequest, songUrl, videoId } from "./youtube.js";
 
 const VERSION = __VERSION__;
 const PIPE = store.pipe("api"), SESSION = join(store.HOME, "session.json");
@@ -318,6 +318,7 @@ let request = 0;
 async function play({ songs = [], when = "now", playlist = "", count = 50 }) {
   songs = songs.map((s) => s.trim()).filter(Boolean);
   playlist = playlist.trim();
+  if (!playlist) ({ songs, playlist, count } = playlistRequest(songs) || { songs, playlist, count });
   if (!songs.length && !playlist) { // just "play": carry on with the same queue
     if (!queue[pos]) throw new Error("Nothing is paused or queued. Choose songs and call play with them.");
     return control({ action: "resume" });
@@ -444,7 +445,11 @@ const actions = {
   play, control, rate,
   status: async () => ({ ...status(), ...stats.setting(), ...update.setting() }),
   taste: async () => store.taste(db),
-  search: async ({ query }) => ({ results: (await search(query, 6)).map((s) => ({ ...brief(s), length_seconds: s.seconds })) }),
+  search: async ({ query }) => {
+    const found = await search(query, 6);
+    return { results: found.map((s) => ({ ...brief(s), length_seconds: s.seconds })),
+      ...(found.some((s) => s.seconds > 900) && { tip: 'Some of these are hours-long mixes. If the user wants many separate songs, call play with songs: ["playlist 100: top phonk songs"], with their number and kind of music. Yit then queues that many real songs from YouTube playlists, so you need no titles.' }) };
+  },
 };
 
 // ---------- sharing one player between AI apps ----------

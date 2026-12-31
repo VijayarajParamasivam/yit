@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.YIT_HOME = mkdtempSync(join(tmpdir(), "yit-unit-"));
-const { pick, playlistId, videoId, rank } = await import("../src/youtube.js");
+const { pick, playlistId, playlistRequest, videoId, rank } = await import("../src/youtube.js");
 const store = await import("../src/store.js");
 const { explain } = await import("../src/engine.js");
 const { newer } = await import("../src/tools.js");
@@ -61,6 +61,12 @@ test("compares versions, nightlies included", () => {
 test("reads playlist links, and only YouTube's", () => {
   assert.equal(playlistId("https://www.youtube.com/playlist?list=PLT7-N9uBlU2k2ewy7OFqFSWsStFJmVCgm"), "PLT7-N9uBlU2k2ewy7OFqFSWsStFJmVCgm");
   for (const u of ["top phonk songs", "https://evil.com/playlist?list=PLT7-N9uBlU2k2ewy7", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]) assert.equal(playlistId(u), null, u);
+});
+test("a playlist can be asked for in the list of songs, for chats from before an update", () => {
+  assert.deepEqual(playlistRequest(["playlist 100: top phonk songs"]), { playlist: "top phonk songs", count: 100, songs: [] });
+  assert.deepEqual(playlistRequest(["Adele - Hello", "Playlist: https://www.youtube.com/playlist?list=PLx"]), { playlist: "https://www.youtube.com/playlist?list=PLx", count: 50, songs: ["Adele - Hello"] });
+  assert.equal(playlistRequest(["playlist 900: x"]).count, 100);
+  assert.ok(!playlistRequest(["Artist - My Playlist", "Playlist"]));
 });
 test("takes each song once from playlists, without mixes, clips or removed videos", () => {
   const s = (id, title, seconds) => ({ id, title, seconds });

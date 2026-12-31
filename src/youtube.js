@@ -24,6 +24,13 @@ export function playlistId(input) {
   return /^[\w-]{10,60}$/.test(id) ? id : null;
 }
 
+/** "playlist 100: top phonk songs" in a list of songs. A chat from before an update keeps the old description
+ *  of play, without its playlist option, but it always has songs. */
+export function playlistRequest(songs) {
+  const hit = songs.map((s) => /^playlist\s*(\d{1,3})?\s*:\s*(\S.*)$/i.exec(s)).find(Boolean);
+  return hit && { playlist: hit[2], count: Math.min(100, Math.max(1, Number(hit[1] || 50))), songs: songs.filter((s) => s !== hit[0]) };
+}
+
 /** Songs worth queueing from several playlists: the first playlist's first, then the others', each song once. */
 export function pick(lists, count) {
   const out = [], names = new Set();
