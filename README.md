@@ -4,6 +4,8 @@ Ask your AI for a song and it plays. No window, no terminal, nothing else to ope
 
 > "Play something for a night drive" · "Skip" · "Louder" · "Never play this again" · "Stop"
 
+**100 songs. One prompt.** Say "queue 100 songs I'd love" and your queue is full in seconds. Yit remembers what you love and what you skip, so Claude picks songs you'll actually like.
+
 ## What you need
 
 - A PC with Windows 10 or 11 (64-bit, Intel or AMD). Tested on Windows 11.
@@ -35,6 +37,7 @@ Then just talk to it:
 |---|---|
 | "Play something for a night drive" | Claude picks the songs |
 | "Add Closer and Despacito to the queue" | They play after the current songs |
+| "Queue 100 songs I'd love" | Claude fills the queue with your kind of music |
 | "Queue 100 top phonk songs" | A full queue in one go, from YouTube playlists |
 | "Pause", "play", "skip", "louder" | Just that. "Play" carries on where it stopped |
 | "Loop this song" | It repeats until you play or skip to another song |
